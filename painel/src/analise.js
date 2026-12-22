@@ -228,6 +228,23 @@ const Analise = (() => {
     return { valido: true, motivos, aparelhos, total: aparelhos.length, medidos: aparelhos.filter(a => a.v !== 'pouco').length };
   }
 
+  // ---------------------------------------------------------------- transmissão sem parar
+  // Vídeo ao vivo é um envio que não para e quase não varia. Celular, TV e lâmpada enviam em rajadas.
+  // amostras: [segundo, bytes/s enviados, bytes/s recebidos], uma por segundo. Segundo sem escuta não entra.
+  // Dois minutos, porque uma rajada longa de celular passa de um minuto com frequência.
+  const CONTINUO = { duracao: 120, minimo: 3000 };
+  function semParar(amostras, duracao = CONTINUO.duracao) {
+    const nada = { sim: false, taxa: 0 }, fim = amostras.at(-1)?.[0], l = amostras.filter(x => fim - x[0] < duracao);
+    // Precisa de quase todo o tempo observado, do começo ao fim e sem um buraco grande no meio.
+    if (l.length < duracao / 5 || fim - l[0][0] < duracao * .92 || l.some((x, i) => i && x[0] - l[i - 1][0] > 12)) return nada;
+    const media = a => a.reduce((x, y) => x + y, 0) / a.length, up = media(l.map(x => x[1])), down = media(l.map(x => x[2] || 0));
+    // Regularidade em blocos de 5 medidas, para o vaivém normal do vídeo não atrapalhar.
+    const b = [];
+    for (let i = 0; i + 5 <= l.length; i += 5) b.push(media(l.slice(i, i + 5).map(x => x[1])));
+    const varia = Math.sqrt(media(b.map(v => (v - up) ** 2))) / up;
+    return { sim: l.filter(x => x[1] > CONTINUO.minimo).length >= l.length * .9 && varia < .5 && up > 1.5 * down, taxa: up };
+  }
+
   // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
   const RODADAS = 3;
   // O mesmo corte vale em todas as telas: 30 pontos é suspeito, 15 pede para repetir, e forte só com teste repetido.
@@ -297,6 +314,6 @@ const Analise = (() => {
     return r;
   }
 
-  return { RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  return { RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;

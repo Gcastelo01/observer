@@ -59,6 +59,8 @@ Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não i
 
 ## Como ele decide
 
+**Transmitindo sem parar** é o sinal mais claro de vídeo ao vivo. O app marca quem envia dados em pelo menos 9 de cada 10 segundos, por 2 minutos, em ritmo regular e bem mais do que recebe. Chamada de vídeo e envio de arquivo também podem fazer isso, então o passo seguinte é localizar e olhar. Envios isolados ficam só no histórico de cada aparelho, porque quase todos fazem.
+
 A câmera pode ser de qualquer marca, então só o comportamento repetido leva a "indício forte": transmitir quando você entra, ou acompanhar a luz. Fabricante e respostas na rede só adiantam a busca. A falta deles nunca conta como sinal de que está limpo.
 
 Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Um serviço de vídeo na rede é pista, nunca conclusão.
@@ -75,8 +77,8 @@ Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem 
 | Cartão SD, desligada ou com fio | Só a busca visual, na aba Olhar |
 | Só transmite ao ver alguém | Teste de presença |
 | Só manda um aviso pequeno quando vê alguém | Presença em um canal só. Chega no máximo a suspeito |
-| Vídeo em ritmo constante | Os testes podem falhar. Use Rede e Olhar |
-| Wi-Fi 6 ou transmissão com várias antenas | O firmware 1.4 conta os pacotes pelas confirmações do roteador. Ainda não testado com aparelhos reais |
+| Vídeo em ritmo constante | Luz e Movimento podem falhar. O radar marca como "Sem parar" depois de 2 minutos |
+| Wi-Fi 6 ou transmissão com várias antenas | O firmware 1.4 conta os pacotes pelas confirmações do roteador. Funcionou com um celular como câmera. Ainda não testado com outras |
 
 Nenhum resultado prova que um lugar não tem câmera. A taxa de acerto em casas reais ainda não foi medida.
 
