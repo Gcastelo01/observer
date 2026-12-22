@@ -27,6 +27,7 @@
 #include <lwip/etharp.h>
 #include <lwip/sockets.h>
 #include <VL53L0X.h>
+#include "descoberta_tplink.h"
 
 #if !defined(CONFIG_IDF_TARGET_ESP32S3)
 #error "Este firmware é só para ESP32-S3. Confira a opção board no platformio.ini."
@@ -41,7 +42,7 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 #define USBIO painelUSB
 #endif
 
-static const char *VERSAO = "1.1";
+static const char *VERSAO = "1.2";
 static const int PINO_SDA = 8, PINO_SCL = 9;
 static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
@@ -174,13 +175,14 @@ static void aoReceber(void *buf, wifi_promiscuous_pkt_type_t tipo) {
   portEXIT_CRITICAL(&trava);
 }
 
-static void despejar(uint32_t inicio, uint32_t fim, int canal) {
+static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = true) {
   portENTER_CRITICAL(&trava);
   int cheia = ativa;
   ativa = 1 - ativa;
   janelas[ativa].nEst = janelas[ativa].nRede = 0;
   janelas[ativa].perdidas = 0;
   portEXIT_CRITICAL(&trava);
+  if (!valida) return;
   Janela &j = janelas[cheia];
 
   static uint32_t ultimaRede = 0;
@@ -224,11 +226,14 @@ static void dizerModo() {
   enviar();
 }
 
+static bool sintonizado = false;
+
 static void sintonizar(int canal, int lado) {
   wifi_second_chan_t s = lado == 1 ? WIFI_SECOND_CHAN_ABOVE : lado == 2 ? WIFI_SECOND_CHAN_BELOW : WIFI_SECOND_CHAN_NONE;
   esp_err_t r = esp_wifi_set_channel(canal, s);
   if (r != ESP_OK) r = esp_wifi_set_channel(canal, WIFI_SECOND_CHAN_NONE);
   if (r != ESP_OK) aviso("err", "Canal " + String(canal) + " recusado: " + esp_err_to_name(r));
+  sintonizado = r == ESP_OK;   // se o rádio recusou, o que ele ouvir é de outro canal
   canalAtual = canal;
   ladoAtual = lado;
 }
@@ -256,6 +261,7 @@ static void cuidarLuz() {
   if (aceso != ledAceso) aceso ? luz(ledR, ledG, ledB) : luz(0, 0, 0);
 }
 
+static void parar();
 static void escutar(Modo m, int canal, int lado) {
   apagarLuz();
   WiFi.mode(WIFI_STA);
@@ -275,6 +281,7 @@ static void escutar(Modo m, int canal, int lado) {
   esp_err_t r = esp_wifi_set_promiscuous(true);
   if (r != ESP_OK) { aviso("err", String("Escuta falhou: ") + esp_err_to_name(r)); return; }
   sintonizar(canal, lado);
+  if (m == FIXO && !sintonizado) { parar(); return; }
   portENTER_CRITICAL(&trava);
   janelas[ativa].nEst = janelas[ativa].nRede = 0;
   portEXIT_CRITICAL(&trava);
@@ -354,7 +361,7 @@ static void servico(uint32_t ip, const char *tipo, const String &texto) {
   enviar();
 }
 
-static const uint16_t PORTAS[] = {554, 8554, 10554, 34567, 37777, 8899, 1935, 9000, 80, 81, 88, 8080, 8000, 5000, 6668};
+static const uint16_t PORTAS[] = {554, 8554, 10554, 34567, 37777, 8899, 2020, 8800, 1935, 9000, 80, 81, 88, 8080, 8000, 5000, 6668};
 static const int N_PORTAS = sizeof(PORTAS) / sizeof(PORTAS[0]);
 
 static int abrir(uint32_t ip, uint16_t porta) {
@@ -458,7 +465,7 @@ static const char *MDNS[] = {"_rtsp", "_onvif", "_hap", "_axis-video"};
 
 static void descobrirServicos() {
   // Um soquete por protocolo, para saber quem respondeu a quê.
-  enum { ONVIF, SSDP, P2P, MD, N };
+  enum { ONVIF, SSDP, P2P, MD, TPLINK, DAHUA, N };
   int s[N];
   for (int i = 0; i < N; i++) {
     s[i] = socket(AF_INET, SOCK_DGRAM, 0);
@@ -470,6 +477,18 @@ static void descobrirServicos() {
     eu.s_addr = (uint32_t)WiFi.localIP();
     setsockopt(s[i], IPPROTO_IP, IP_MULTICAST_IF, &eu, sizeof(eu));
   }
+  // Câmeras da família Dahua se anunciam sozinhas neste grupo.
+  if (s[DAHUA] >= 0) {
+    struct sockaddr_in a = {};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(37810);
+    a.sin_addr.s_addr = INADDR_ANY;
+    bind(s[DAHUA], (struct sockaddr *)&a, sizeof(a));
+    struct ip_mreq g = {};
+    g.imr_multiaddr.s_addr = inet_addr("239.255.255.251");
+    g.imr_interface.s_addr = (uint32_t)WiFi.localIP();
+    setsockopt(s[DAHUA], IPPROTO_IP, IP_ADD_MEMBERSHIP, &g, sizeof(g));
+  }
   static const char sonda[] =
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?><e:Envelope xmlns:e=\"http://www.w3.org/2003/05/soap-envelope\" "
     "xmlns:w=\"http://schemas.xmlsoap.org/ws/2004/08/addressing\" xmlns:d=\"http://schemas.xmlsoap.org/ws/2005/04/discovery\" "
@@ -478,6 +497,7 @@ static void descobrirServicos() {
     "<w:Action e:mustUnderstand=\"true\">http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>"
     "<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>";
   static const char busca[] = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n";
+  static const char dh[] = "{ \"method\" : \"DHDiscover.search\", \"params\" : { \"mac\" : \"\", \"uni\" : 1 } }\n";
   static const uint8_t p2p[] = {0xF1, 0x30, 0x00, 0x00};  // "tem alguém aí?" do protocolo P2P de câmeras baratas
 
   // Cada par (ip, protocolo) é reportado uma vez.
@@ -486,13 +506,23 @@ static void descobrirServicos() {
   static char b[1400];
   uint32_t t0 = millis(), ultimo = 0;
   int envios = 0;
-  while (millis() - t0 < 5000 && !interrompido()) {
+  while (millis() - t0 < 6000 && !interrompido()) {
     if (envios < 3 && millis() - ultimo > 900) {
       envios++;
       ultimo = millis();
       if (s[ONVIF] >= 0) mandarUdp(s[ONVIF], "239.255.255.250", 3702, sonda, sizeof(sonda) - 1);
       if (s[SSDP] >= 0) mandarUdp(s[SSDP], "239.255.255.250", 1900, busca, sizeof(busca) - 1);
       if (s[P2P] >= 0) mandarUdp(s[P2P], "255.255.255.255", 32108, p2p, sizeof(p2p));
+      if (s[TPLINK] >= 0) {
+        mandarUdp(s[TPLINK], "255.255.255.255", 20002, PERGUNTA_TPLINK, sizeof(PERGUNTA_TPLINK));
+        mandarUdp(s[TPLINK], "255.255.255.255", 20004, PERGUNTA_TPLINK, sizeof(PERGUNTA_TPLINK));
+      }
+      if (s[DAHUA] >= 0) {
+        uint8_t m[32 + sizeof(dh)] = {0x20, 0, 0, 0, 'D', 'H', 'I', 'P'};
+        m[16] = m[24] = sizeof(dh) - 1;
+        memcpy(m + 32, dh, sizeof(dh) - 1);
+        mandarUdp(s[DAHUA], "239.255.255.251", 37810, m, 32 + sizeof(dh) - 1);
+      }
       for (int q = 0; q < 4 && s[MD] >= 0; q++) {
         uint8_t m[64] = {0, (uint8_t)(q + 1), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
         int k = 12;
@@ -526,11 +556,26 @@ static void descobrirServicos() {
       } else if (i == P2P) {
         if ((uint8_t)b[0] != 0xF1) continue;
         servico(ip, "p2p", "");
+      } else if (i == TPLINK) {
+        if (n < 20) continue;
+        String r(b + 16);
+        r.replace("\": \"", "\":\"");
+        String x = trecho(r, "\"device_type\":\"", "\"") + " " + trecho(r, "\"device_model\":\"", "\"");
+        x.trim();
+        if (!x.length()) continue;
+        servico(ip, "tplink", x);
+      } else if (i == DAHUA) {
+        if (n < 40 || ip == (uint32_t)WiFi.localIP() || memcmp(b + 4, "DHIP", 4)) continue;
+        String r(b + 32);
+        r.replace("\" : \"", "\":\"");
+        if (r.indexOf("DHDiscover.search") >= 0 || r.indexOf("eviceType") < 0) continue;
+        servico(ip, "dahua", trecho(r, "\"devicetype\":\"", "\""));
       } else {
         // Só vale se a resposta trouxer ao menos um registro.
         if (n < 12 || (b[6] == 0 && b[7] == 0)) continue;
         int q = b[1] - 1;
-        servico(ip, "mdns", q >= 0 && q < 4 ? MDNS[q] : "");
+        if (q < 0 || q > 3) continue;
+        servico(ip, "mdns", MDNS[q]);
       }
       if (nv[i] < 40) vistos[i][nv[i]++] = ip;
     }
@@ -689,8 +734,9 @@ void loop() {
   uint32_t agora = millis();
   if (modo == VARRER && agora - inicioJanela >= permanencia) {
     int anterior = canalAtual;
+    bool valia = sintonizado;
     sintonizar(anterior % 13 + 1, 0);
-    despejar(inicioJanela, agora, anterior);
+    despejar(inicioJanela, agora, anterior, valia);
     inicioJanela = millis();
   } else if (modo == FIXO && agora - inicioJanela >= JANELA_MS) {
     despejar(inicioJanela, agora, canalAtual);

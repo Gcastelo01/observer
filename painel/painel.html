@@ -264,7 +264,7 @@ img,svg{-webkit-user-drag:none}
         <use href="#pyl" transform="translate(330 24) scale(.86)"/></svg>
       <div><h1>Conecte a placa</h1><p>Precisamos de mais pylons! Ligue o cabo USB e o radar começa sozinho.</p><div class="acoes"><button class="bt p" id="iniIr">Conectar placa</button><button class="bt" id="iniDemo">Demonstração</button><button class="bt" id="iniTut">Tutorial rápido</button></div></div></div>
     <div id="comPlaca" class="pilha">
-    <p id="iniFw" class="nota" hidden>Grave o firmware 1.1 para apagar a luz colorida da placa nos testes.</p>
+    <p id="iniFw" class="nota" hidden>Grave o firmware 1.2 para a busca em Rede reconhecer câmeras Tapo, Imou e parecidas.</p>
     <div id="apsSuspeitos" style="display:grid;gap:8px"></div>
     <div class="sondagem">
       <div class="radar">
@@ -312,12 +312,13 @@ img,svg{-webkit-user-drag:none}
       <div class="cx"><div class="gigante num" id="forca">–</div><div class="termo" aria-hidden="true"><i id="agulha" hidden></i></div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
       <div class="cx"><h2>Sinal nos últimos 40 segundos</h2><div id="grafSinal"></div></div>
     </div>
-    <div class="cx"><div class="tit"><h2>Achou um objeto suspeito?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Cubra o objeto com um pano grosso e rode o teste. Se o aparelho reagia à luz e parou, o objeto coberto provavelmente é a câmera.</p></details></div><p class="sec" style="margin:4px 0 12px">Cubra com um pano e veja se a reação some.</p>
+    <div class="cx"><div class="tit"><h2>Achou um objeto suspeito?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Compara a reação à luz com o objeto descoberto e coberto por um pano grosso. São 3 rodadas de cada, sem mudar a placa e o tablet de lugar. É uma pista: confirme olhando o objeto.</p></details></div><p class="sec" style="margin:4px 0 12px">Cubra com um pano e veja se a reação diminui.</p>
+      <label class="campo" style="margin-bottom:12px;max-width:340px">Objeto<input type="text" id="objeto" maxlength="40" placeholder="Ex.: relógio da estante"></label>
       <button class="bt" id="btCoberto">Testar com o objeto coberto</button></div>
   </section>
 
   <section data-tela="rede" hidden>
-    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz.</p></details></div>
+    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz. Quem não responde aqui ainda pode ser câmera.</p></details></div>
     <form class="cx acoes" id="formRede">
       <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
       <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>
@@ -20513,43 +20514,60 @@ const Analise = (() => {
     }
   }
 
-  // Maior correlação, entre os atrasos possíveis, da luz com o tráfego.
-  function combinar(z, dp, seq) {
-    let melhor = { r: -1, atraso: 0 };
-    for (let a = 0; a <= ATRASO_MAX; a++) {
-      let soma = 0;
-      for (let k = 0; k < SIMBOLOS; k++) {
-        const sinal = seq[k] ? 1 : -1;
-        for (let i = 0; i < POR_SIMBOLO; i++) soma += sinal * z[k * POR_SIMBOLO + i + a];
+  // Todas as 6.344 sequências que o sorteio pode gerar. Comparar com todas dá sempre o mesmo resultado.
+  let todas = null;
+  function sequencias() {
+    if (todas) return todas;
+    todas = [];
+    const s = [];
+    (function monta(uns, corrida) {
+      if (s.length === SIMBOLOS) { todas.push(Int8Array.from(s, v => v ? 1 : -1)); return; }
+      for (const v of [0, 1]) {
+        const c = s.length && s[s.length - 1] === v ? corrida + 1 : 1;
+        if (c > 3 || (v ? uns === SIMBOLOS / 2 : s.length - uns === SIMBOLOS / 2)) continue;
+        s.push(v); monta(uns + v, c); s.pop();
       }
-      const r = dp[a] ? soma / (PONTOS * dp[a]) : 0;
-      if (r > melhor.r) melhor = { r, atraso: a };
-    }
-    return melhor;
+    })(0, 0);
+    return todas;
   }
 
+  // Compara a luz com o tráfego, em todos os atrasos possíveis, e conta quantas outras sequências combinariam tão bem.
   // bytes: um valor por segundo, com PONTOS + ATRASO_MAX posições.
-  function testar(bytes, seq, sorteios = 3000, rnd = Math.random) {
+  function testar(bytes, seq) {
     const total = bytes.reduce((a, b) => a + b, 0);
     if (total < 4000 || bytes.length < PONTOS + ATRASO_MAX) return { suficiente: false, p: 1, r: 0, atraso: 0, razao: 1, total };
-    const x = bytes.map(b => Math.log(1 + b / 400));
-    const m = x.reduce((a, b) => a + b, 0) / x.length;
-    const z = x.map(v => v - m);
-    const dp = [];
+    const x = bytes.map(b => Math.log(1 + b / 400)), m = x.reduce((a, b) => a + b, 0) / x.length;
+    const blocos = [];
     for (let a = 0; a <= ATRASO_MAX; a++) {
       let s = 0, q = 0;
-      for (let i = 0; i < PONTOS; i++) { s += z[i + a]; q += z[i + a] ** 2; }
-      dp.push(Math.sqrt(Math.max(0, q / PONTOS - (s / PONTOS) ** 2)));
+      const b = new Float64Array(SIMBOLOS);
+      for (let i = 0; i < PONTOS; i++) { const v = x[i + a] - m; s += v; q += v * v; b[Math.floor(i / POR_SIMBOLO)] += v; }
+      const dp = Math.sqrt(Math.max(0, q / PONTOS - (s / PONTOS) ** 2));
+      blocos.push(dp > 1e-9 ? b.map(v => v / (PONTOS * dp)) : new Float64Array(SIMBOLOS));
     }
-    const real = combinar(z, dp, seq);
+    const combinar = sinais => {
+      let r = -1, atraso = 0;
+      for (let a = 0; a <= ATRASO_MAX; a++) { let c = 0; for (let k = 0; k < SIMBOLOS; k++) c += sinais[k] * blocos[a][k]; if (c > r) { r = c; atraso = a; } }
+      return { r, atraso };
+    };
+    const real = combinar(seq.map(v => v ? 1 : -1)), ref = sequencias();
     let iguais = 0;
-    for (let i = 0; i < sorteios; i++) if (combinar(z, dp, sortear(rnd)).r >= real.r - 1e-9) iguais++;
+    for (const s of ref) if (combinar(s).r >= real.r - 1e-9) iguais++;
     let on = 0, off = 0;
     for (let k = 0; k < SIMBOLOS; k++) for (let i = 0; i < POR_SIMBOLO; i++) {
       const b = bytes[k * POR_SIMBOLO + i + real.atraso];
       if (seq[k]) on += b; else off += b;
     }
-    return { suficiente: true, p: (iguais + 1) / (sorteios + 1), r: real.r, atraso: real.atraso, razao: (on + 1) / (off + 1), total };
+    return { suficiente: true, p: iguais / ref.length, r: real.r, atraso: real.atraso, razao: (on + 1) / (off + 1), total };
+  }
+
+  // Divide pelo tempo realmente ouvido, para uma janela perdida não parecer queda de tráfego.
+  // ouvido: ms ouvidos em cada fração de duração bin. Se a perda foi grande, ou diferente entre luz e pausa, não vale.
+  function exposicao(ouvido, seq, bin) {
+    const f = ouvido.map(v => Math.min(1.5, v / bin)), media = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const on = [], off = [];
+    f.slice(0, PONTOS).forEach((v, i) => (seq[Math.floor(i / POR_SIMBOLO)] ? on : off).push(Math.min(1, v)));
+    return { valida: media(f) > .85 && f.filter(v => v < .3).length <= 2 && Math.abs(media(on) - media(off)) < .06, taxa: b => b.map((v, i) => f[i] < .3 ? null : v / (f[i] * bin / 1000)) };
   }
 
   // Quanto mais aparelhos testados ao mesmo tempo, mais rigoroso o limite.
@@ -20601,7 +20619,80 @@ const Analise = (() => {
     const p = Math.min(1, r.p * Math.max(1, testados));
     return p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
   }
-  return { disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  // Aviso pequeno demais para contar como disparo: compara os bytes de cada trecho, por posição na ordem.
+  // Exato para uma rodada: chance de K trechos sorteados somarem posições tão altas.
+  function posto(valores, dentro) {
+    const N = valores.length, K = dentro.filter(Boolean).length;
+    if (!K || K === N) return 1;
+    const rk = valores.map(v => valores.filter(w => w < v).length * 2 + valores.filter(w => w === v).length - 1);   // empates dividem a posição
+    const alvo = rk.reduce((s, r, i) => s + (dentro[i] ? r : 0), 0);
+    const n = Array.from({ length: K + 1 }, () => new Map());
+    n[0].set(0, 1);
+    for (const r of rk) for (let k = K; k > 0; k--) for (const [s, q] of n[k - 1]) n[k].set(s + r, (n[k].get(s + r) || 0) + q);
+    let tot = 0, ig = 0;
+    for (const [s, q] of n[K]) { tot += q; if (s >= alvo) ig += q; }
+    return ig / tot;
+  }
+
+  // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
+  const RODADAS = 3, ATRASOS = [0, 30];
+  function decidir(testes, mac, canal) {
+    const de = tipo => testes.filter(t => t.tipo === tipo).map(t => ({ t, a: t.aparelhos.find(x => x.mac === mac) }));
+    const com = l => l.filter(x => x.a), media = l => l.reduce((x, y) => x + y, 0) / l.length;
+    const r = { luz: 0, reagiu: 0, talvez: 0, controle: 'ausente', mov: 0, movFeito: false, pres: 0, presTalvez: 0, entradas: 0, viu: 0, queda: 'sem', cobertas: 0, forte: false };
+    // Luz: junta as rodadas de um canal, fica com o canal que tem mais rodadas dele.
+    const porCanal = {};
+    for (const x of com(de('luz'))) (porCanal[x.t.canal] ||= []).push(x);
+    const luz = Object.values(porCanal).sort((a, b) => b.length - a.length)[0] || [];
+    if (luz.length) {
+      const c = luz[0].t.canal, alvos = new Set(testes.filter(t => t.tipo === 'luz' && t.canal === c).flatMap(t => t.aparelhos.map(a => a.mac))).size;
+      const ctl = com(de('controle').filter(x => x.t.canal === c));
+      r.controle = !ctl.length ? 'ausente' : ctl.some(x => x.a.v === 'reagiu') ? 'reagiu' : 'limpo';
+      r.luz = luz.length;
+      if (r.controle !== 'reagiu') {
+        r.reagiu = luz.filter(x => x.a.v === 'reagiu').length; r.talvez = luz.filter(x => x.a.v === 'talvez').length;
+        const razao = Math.exp(media(luz.map(x => Math.log(x.a.razao))));
+        r.luzForte = luz.length >= RODADAS && razao > 1.05 && juntar(luz.map(x => x.a.p)) * alvos < .002;
+      }
+      // Objeto coberto: só vale a queda do efeito, medida no mesmo canal e repetida. "Não reagiu" sozinho não prova nada.
+      const cob = com(de('coberto').filter(x => x.t.canal === c)), obj = cob.at(-1)?.t.obj || '', mesmos = cob.filter(x => (x.t.obj || '') === obj);
+      if (mesmos.length) {
+        const A = luz.map(x => Math.log(x.a.razao)), C = mesmos.map(x => Math.log(x.a.razao));
+        r.obj = obj; r.cobertas = C.length;
+        r.queda = mesmos.at(-1).a.v === 'reagiu' || media(C) > media(A) * .5 ? 'nao' : C.length < RODADAS || A.length < RODADAS ? 'pouco' : Math.max(...C) < Math.min(...A) ? 'caiu' : 'nao';
+      }
+    }
+    for (const { a } of com(de('movimento'))) { r.movFeito = true; if (a.v === 'reagiu') r.mov++; }
+    const pr = ATRASOS.map(() => ({ k: 0, K: 0, h: 0, H: 0 })), avisos = [];
+    let n = 0, junto = 1, ouvidos = 1;
+    for (const { t, a } of de('presenca')) {
+      // Rodada em que ele ficou calado também entra na soma, se a placa estava no canal dele.
+      if (!a && t.canal && t.canal !== canal) continue;
+      pr.forEach((q, i) => { const o = a?.l[i] || t.vazio[i]; for (const z of ['k', 'K', 'h', 'H']) q[z] += o[z]; });
+      n++; junto = Math.max(junto, t.total);
+      if (a?.pa) { avisos.push(a.pa); ouvidos = Math.max(ouvidos, t.ouvidos || 1); }
+      if (a?.v === 'reagiu') r.pres++;
+      if (a?.v === 'talvez') r.presTalvez++;
+    }
+    if (n) {
+      const m = melhorAtraso(pr);
+      r.entradas = m.K; r.viu = m.k; r.nPres = n;
+      // Forte exige mais de um teste, para não confiar em uma coincidência só.
+      r.presForte = n > 1 && m.p * n * junto < .002;
+      r.aviso = avisos.length > 1 && juntar(avisos) * ouvidos * n < .01;
+    }
+    r.forte = !!(r.luzForte || r.presForte);
+    r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
+    r.porques = [
+      r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
+      r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` + (r.controle === 'ausente' ? ', falta o controle' : '') : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
+      r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
+      r.mov ? 'transmitiu mais quando você se mexeu' : '',
+      r.queda === 'caiu' && r.luzForte ? `reagiu menos nas ${r.cobertas} rodadas com o objeto coberto` : ''].filter(Boolean);
+    return r;
+  }
+
+  return { RODADAS, ATRASOS, decidir, posto, exposicao, sequencias, disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
 
@@ -20664,7 +20755,7 @@ const salvar = () => { clearTimeout(tSalvar); tSalvar = setTimeout(() => { if (!
 
 const aps = new Map(), ests = new Map();
 let modo = 'idle', canalAgora = 0, demo = false, temTof = false, seguindo = null, teste = null;
-let telaAtual = 'escutar', defas = Infinity, placaMac = null, fwAntigo = false, inicioEscuta = Date.now();
+let telaAtual = 'escutar', defas = Infinity, placaMac = null, fwAntigo = false, fwVelho = false, inicioEscuta = Date.now();
 
 // Fabricantes de chip não dizem o que o aparelho é: uma lâmpada e uma câmera podem ter o mesmo.
 const curto = n => n.replace(/[，,.(].*$/, '').replace(/\b(technolog(y|ies)|electronics?|international|corporation|corp|inc|ltd|co|systems?|smart|digital|hangzhou|zhejiang|shenzhen|sichuan|hui zhou)\b/gi, '').replace(/\s+/g, ' ').trim() || n;
@@ -20731,74 +20822,47 @@ function lembrar() {
 const naLista = e => e.mac !== placaMac && (Date.now() - e.visto < 180000 || !!salvo.eventos[e.mac]);
 
 // ------------------------------------------------------------ avaliação de cada aparelho
-const ENTRADAS = 3, ATRASOS = [0, 30];     // presença: o vídeo pode subir na hora ou só depois do clipe pronto
-const RODADAS = 3;                          // mínimo de rodadas de luz antes de tirar conclusão
-function reacoes(mac, comodos = Object.values(salvo.comodos)) {
-  const r = { luz: 0, reagiu: 0, talvez: 0, controle: 0, mov: 0, movFeito: false, pres: 0, presTalvez: 0, entradas: 0, viu: 0, coberto: null, forte: false };
-  for (const c of comodos) {
-    const ps = [], pr = ATRASOS.map(() => ({ k: 0, K: 0, h: 0, H: 0 }));
-    let nPres = 0, junto = 1;
-    let n = 1;
-    for (const t of c.testes) {
-      const a = t.aparelhos.find(x => x.mac === mac);
-      // Rodada em que ele ficou calado também entra na soma, se a placa estava no canal dele.
-      if (!a && t.tipo === 'presenca' && (!t.canal || t.canal === (ests.get(mac)?.ch || salvo.eventos[mac]?.ch))) { pr.forEach((q, i) => { q.K += t.vazio[i].K; q.H += t.vazio[i].H; }); nPres++; }
-      if (!a) continue;
-      if (t.tipo === 'luz') { ps.push(a.p); n = Math.max(n, t.total); if (a.v === 'reagiu') r.reagiu++; if (a.v === 'talvez') r.talvez++; }
-      if (t.tipo === 'controle' && a.v === 'reagiu') r.controle++;
-      if (t.tipo === 'movimento') { r.movFeito = true; if (a.v === 'reagiu') r.mov++; }
-      if (t.tipo === 'coberto') r.coberto = a.v;
-      if (t.tipo === 'presenca') { pr.forEach((q, i) => { for (const z of ['k', 'K', 'h', 'H']) q[z] += a.l[i][z]; }); nPres++; junto = Math.max(junto, t.total); if (a.v === 'reagiu') r.pres++; if (a.v === 'talvez') r.presTalvez++; }
-    }
-    if (nPres) {
-      const m = Analise.melhorAtraso(pr);
-      r.entradas += m.K; r.viu += m.k;
-      // Forte exige mais de um teste, para não confiar em uma coincidência só.
-      if (nPres > 1 && m.p * nPres * junto < .002) r.forte = r.presForte = true;
-    }
-    // As rodadas só se somam dentro do mesmo cômodo, onde a câmera vê a mesma tela.
-    r.luz = Math.max(r.luz, ps.length);
-    if (ps.length > 1 && Analise.juntar(ps) * n < .002) r.forte = r.luzForte = true;
-  }
-  r.sumiu = r.reagiu > 0 && !r.controle && r.coberto === 'nao';
-  if (r.controle) { r.luzForte = false; r.forte = !!r.presForte; }
-  return r;
+const ENTRADAS = 3, RODADAS = Analise.RODADAS, ATRASOS = Analise.ATRASOS;
+// Cada cômodo é julgado sozinho. Fora do relatório, vale o cômodo com o indício mais alto.
+function reacoes(mac, nomes = Object.keys(salvo.comodos)) {
+  const canal = ests.get(mac)?.ch || salvo.eventos[mac]?.ch;
+  let m = null;
+  for (const n of nomes) { const d = Analise.decidir(salvo.comodos[n].testes, mac, canal), v = d.forte * 1000 + d.pontos + (n === salvo.comodo ? .5 : 0); if (!m || v > m.v) m = { ...d, v, comodo: n }; }
+  return m || Analise.decidir([], mac, canal);
 }
-function proximo(mac) {
-  const r = reacoes(mac);
-  if (r.sumiu) return 'fotografe o objeto e fale com o Airbnb';
-  if (r.controle && (r.reagiu || r.talvez)) return 'repita o teste de luz e a rodada de controle';
-  if (r.luzForte) return 'localize e teste com o objeto coberto';
+function proximo(mac, nomes) {
+  const r = reacoes(mac, nomes), ev = salvo.eventos[mac];
+  if (r.luzForte) {
+    if (r.controle === 'ausente') return 'faça o controle, no mesmo canal';
+    return r.queda === 'caiu' ? 'olhe o objeto de perto, com a lanterna' : r.queda === 'pouco' ? `repita com o objeto coberto (${r.cobertas} de ${RODADAS})` : r.queda === 'nao' ? 'teste com outro objeto coberto' : 'localize e teste com o objeto coberto';
+  }
   if (r.presForte) return 'localize andando pelo cômodo, para ele transmitir';
+  if (r.aviso) return 'procure em Rede e com a lanterna, em Olhar';
   if (r.pres || r.presTalvez) return 'repita o teste de presença';
+  if (r.controle === 'reagiu') return 'repita a luz e o controle';
   if (!r.entradas && !continuo(mac)) return 'teste de presença';
-  if (salvo.eventos[mac] && !continuo(mac) && !r.luz) return 'repita o teste de presença com espera de 5 min';
+  if (ev && !continuo(mac) && !r.luz) return 'repita o teste de presença com espera de 5 min';
   if (r.luz < RODADAS) return r.luz ? `mais uma rodada do teste de luz (${r.luz} de ${RODADAS})` : 'teste de luz';
   if (!r.entradas) return 'teste de presença';
   return 'procurar com a lanterna, em Olhar';
 }
-function avaliar(e) {
-  if (e.mac === placaMac) return { nivel: 'placa', pontos: -2, porques: ['é a placa que você está usando'] };
-  if (salvo.meus[e.mac]) return { nivel: 'meu', pontos: -1, porques: ['marcado como conhecido'] };
+// Pistas sem teste: servem para ordenar quem investigar primeiro, nunca bastam para "forte".
+function pistas(e) {
   const q = [];
   let p = 0;
-  const t = reacoes(e.mac);
   if (e.fab.tipo === 'camera') { p += 40; q.push('fabricante de câmeras'); }
   if (RX_MARCA.test(e.fab.nome)) { p += 5; q.push('marca que também faz câmeras'); }
   if (e.fab.tipo === 'modulo') { p += 10; q.push('módulo comum em aparelhos baratos'); }
   if (salvo.eventos[e.mac]) { p += 30; q.push(historico(e.mac) + ', enviando mais do que recebe'); if (Math.max(...salvo.eventos[e.mac].l.map(r => r.tam || 0)) > 300) { p += 5; q.push('usa pacotes grandes, como os de vídeo'); } }
-  const h = salvo.lan?.hosts?.find(h => h.mac === e.mac);
-  if (h && nivelHost(h).nivel === 'forte') { p += 50; q.push('oferece vídeo na rede'); }
-  if (t.presForte) { p += 60; q.push(`transmitiu em ${t.viu} de ${t.entradas} entradas suas`); }
-  else if (t.pres) { p += 40; q.push('transmitiu quando você entrou'); }
-  else if (t.presTalvez) { p += 15; q.push('talvez tenha transmitido quando você entrou'); }
-  if (t.luzForte) { p += 60; q.push(`acompanhou a luz em ${t.luz} rodadas somadas`); }
-  else if (t.reagiu) { p += t.controle ? 20 : 50; q.push(t.controle ? 'combinou também sem luz' : 'reagiu à luz'); }
-  else if (t.talvez) { p += 15; q.push('talvez tenha reagido à luz'); }
-  if (t.mov) { p += 35; q.push('reagiu ao movimento'); }
-  if (t.sumiu) q.push('parou de reagir quando coberto');
-  const forte = t.sumiu || t.forte || p >= 90;
-  return { nivel: forte ? 'forte' : p >= 30 ? 'suspeito' : 'nada', pontos: p + (forte ? 100 : 0), porques: q };
+  return { p, q };
+}
+function avaliar(e) {
+  if (e.mac === placaMac) return { nivel: 'placa', pontos: -2, porques: ['é a placa que você está usando'] };
+  if (salvo.meus[e.mac]) return { nivel: 'meu', pontos: -1, porques: ['marcado como conhecido'] };
+  const { p, q } = pistas(e), t = reacoes(e.mac), h = salvo.lan?.hosts?.find(h => h.mac === e.mac), nh = h && nivelHost(h);
+  if (nh && ['forte', 'suspeito'].includes(nh.nivel)) q.push(...nh.porques.slice(0, 2));
+  const forte = t.forte || nh?.nivel === 'forte', pontos = p + t.pontos + (nh?.nivel === 'forte' ? 60 : nh?.nivel === 'suspeito' ? 30 : 0);
+  return { nivel: forte ? 'forte' : pontos >= 30 ? 'suspeito' : 'nada', pontos: pontos + (forte ? 1000 : 0), porques: [...t.porques, ...q] };
 }
 const ROTULO = { forte: 'Indício forte', suspeito: 'Suspeito', nada: 'Sem indício', meu: 'Conhecido', placa: 'Sua placa', ok: 'Conferido' };
 const selo = (n, txt) => el('span', { class: 'selo ' + n }, txt || ROTULO[n]);
@@ -20809,8 +20873,8 @@ function receber(linha) {
   if (linha[0] !== '{') return;
   let m;
   try { m = JSON.parse(linha); } catch (e) { return; }
-  if (m.e === 'hello') { temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwAntigo = m.fw === '1.0'; estadoLigacao(true); desenharTof(); }
-  else if (m.e === 'mode') { modo = m.m; canalAgora = m.ch; botoes(); }
+  if (m.e === 'hello') { temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwAntigo = m.fw === '1.0'; fwVelho = ['1.0', '1.1'].includes(m.fw); estadoLigacao(true); desenharTof(); }
+  else if (m.e === 'mode') { modo = m.m; canalAgora = m.ch; botoes(); if (teste && m.m === 'idle') teste.cancelar('A placa parou de ouvir durante o teste. Repita.'); }
   else if (m.e === 'ap') {
     let s = '';
     try { s = new TextDecoder().decode(Uint8Array.from(m.s.match(/../g) || [], h => parseInt(h, 16))).replace(/\0/g, ''); } catch (e) {}
@@ -20828,10 +20892,9 @@ function janela(m) {
   defas = Math.min(defas + .02, agora - m.t);
   canalAgora = m.ch;
   const vistos = new Set();
+  // Canais vizinhos vazam um no outro: vale só o canal real da rede do aparelho, no radar e nos testes.
+  m.d = m.d.filter(([, bss]) => { const real = aps.get(bss)?.ch; return !real || real === m.ch; });
   for (const [mac, bss, sub, n, des, rssi] of m.d) {
-    // Canais vizinhos vazam um no outro: vale só o canal real da rede do aparelho.
-    const real = aps.get(bss)?.ch;
-    if (real && real !== m.ch) continue;
     const e = estacao(mac, bss);
     e.ch = m.ch; e.visto = Date.now(); vistos.add(mac);
     e.ultimo = { sub, des, n };
@@ -21002,7 +21065,7 @@ const passaFiltro = (e, av) => (!vista.rede || chaveRede(e) === vista.rede) && (
 
 function telaEscutar() {
   $('#semPlaca').hidden = !!porta; $('#comPlaca').hidden = !porta;
-  $('#iniFw').hidden = !fwAntigo;
+  $('#iniFw').hidden = !fwVelho;
   // A própria placa nunca entra na lista: é reconhecida pelo endereço, não pelo fabricante.
   const vivos = [...ests.values()].filter(naLista);
   const av = new Map(vivos.map(e => [e.mac, avaliar(e)]));
@@ -21175,7 +21238,8 @@ function rodarTeste(tipo, canal, soMac) {
   seguindo = null;
   const mov = tipo === 'movimento', sim = escala.sim * (mov ? 1.5 : 1);   // corpo é mais lento que tela
   const seq = Analise.sortear(), bin = sim / Analise.POR_SIMBOLO;
-  const nBins = Analise.PONTOS + Analise.ATRASO_MAX, dados = new Map(), cobertura = Array(nBins).fill(0);
+  const nBins = Analise.PONTOS + Analise.ATRASO_MAX, dados = new Map(), ouvido = Array(nBins).fill(0);
+  let cheias = 0, total = 0;
   const t0 = performance.now() + (mov ? Math.max(2000, bin * 7) : Math.max(1500, bin * 2.5)), local = salvo.comodo;
   const cv = $('#estimulo canvas'), cx = cv.getContext('2d');
   cv.width = 640; cv.height = 400;
@@ -21188,10 +21252,15 @@ function rodarTeste(tipo, canal, soMac) {
     aceso: false,
     janela(m, t) {
       if (m.ch !== +canal) return;
-      const b = Math.floor((t - t0) / bin);
-      if (b < 0 || b >= nBins) return;
-      cobertura[b]++;
-      for (const [mac, , sub] of m.d) { if (!dados.has(mac)) dados.set(mac, Array(nBins).fill(0)); dados.get(mac)[b] += sub; }
+      // Uma janela pode cair em dois segundos: reparte o tempo e os bytes entre eles.
+      const ini = (t - m.dt / 2 - t0) / bin, fim = (t + m.dt / 2 - t0) / bin;
+      if (fim <= 0 || ini >= nBins) return;
+      total++; if (m.p) cheias++;
+      for (let b = Math.max(0, Math.floor(ini)); b < Math.min(nBins, fim); b++) {
+        const k = (Math.min(fim, b + 1) - Math.max(ini, b)) / (fim - ini);
+        ouvido[b] += m.dt * k;
+        for (const [mac, , sub] of m.d) { if (!dados.has(mac)) dados.set(mac, Array(nBins).fill(0)); dados.get(mac)[b] += sub * k; }
+      }
     },
     cancelar(msg) { fim(); if (msg) alertar(msg); }
   };
@@ -21221,18 +21290,21 @@ function rodarTeste(tipo, canal, soMac) {
   })();
   function concluir() {
     fim();
-    if (cobertura.filter(c => c === 0).length > 3) { alertar('Faltaram medições durante o teste, talvez pelo cabo. Repita o teste.'); return; }
+    const ex = Analise.exposicao(ouvido, seq, bin);
+    if (!ex.valida || cheias > total * .05) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); return; }
     let ap = [...dados].filter(([mac]) => !conhecido(mac) && (!soMac || mac === soMac));
-    let r = ap.map(([mac, b]) => ({ mac, b, t: Analise.testar(b.map(v => v * 1000 / bin), seq) }));
+    // Segundo quase sem escuta repete o anterior: não é silêncio do aparelho.
+    const taxas = b => { const x = ex.taxa(b); let v = x.find(k => k != null) || 0; return x.map(k => v = k ?? v); };
+    let r = ap.map(([mac, b]) => { const x = taxas(b); return { mac, b: x, t: Analise.testar(x, seq) }; });
     const n = r.filter(x => x.t.suficiente).length;
-    r = r.filter(x => x.t.suficiente).map(({ mac, b, t }) => ({ mac, nome: fabricante(mac).nome, v: Analise.veredito(t, n), p: t.p, razao: t.razao, atraso: t.atraso, serie: b.map(v => Math.round(v * 1000 / bin)) }));
+    r = r.filter(x => x.t.suficiente).map(({ mac, b, t }) => ({ mac, nome: fabricante(mac).nome, v: Analise.veredito(t, n), p: t.p, razao: t.razao, atraso: t.atraso, serie: b.map(Math.round) }));
     r.sort((a, b) => a.p - b.p || b.razao - a.razao);
     // No teste coberto, tráfego insuficiente não prova nada: exige que o aparelho continue transmitindo.
     if (soMac && !r.length) { alertar('O aparelho quase não transmitiu durante o teste, então não dá para concluir. Repita.'); return; }
     // O gráfico fica só dos primeiros, mas o valor p é guardado de todos: a soma das rodadas precisa das que não reagiram.
     r.forEach((a, i) => { if (i >= 5) delete a.serie; });
-    comodo(local).testes.push({ tipo, canal: +canal, quando: Date.now(), seq, seg: mov ? 1.5 : 1, aparelhos: r, total: n });
-    if (comodo(local).testes.length > 20) comodo(local).testes.shift();
+    comodo(local).testes.push({ tipo, obj: tipo === 'coberto' ? $('#objeto').value.trim() : undefined, canal: +canal, quando: Date.now(), seq, seg: mov ? 1.5 : 1, aparelhos: r, total: n });
+    if (comodo(local).testes.length > 60) comodo(local).testes.shift();
     salvar(); abrir('provocar');
   }
 }
@@ -21265,6 +21337,7 @@ function rodarPresenca(canal, espera) {
   let quadro = '', faseAntes = null, vivo = true;
   const fim = () => { vivo = false; teste = null; $('#estimulo').hidden = true; if (canal === 0) retomar(); };
   const soma = (mp, k, b, v) => { let a = mp.get(k); if (!a) mp.set(k, a = Array(fimS).fill(0)); a[b] += v; };
+  const ouviuBem = o => [true, false].every(d => { const i = fases.filter(f => !!f.dentro === d).flatMap(f => o.slice(f.ini, f.fim)); return i.filter(v => v > 0).length > i.length * (canal ? .8 : .05); });
   teste = {
     aceso: false, dentro: false,
     janela(m, t) {
@@ -21272,9 +21345,8 @@ function rodarPresenca(canal, espera) {
       const b = Math.floor((t - t0) / u);
       if (b < 0 || b >= fimS) return;
       soma(ouvido, m.ch, b, m.dt / u);
-      for (const [mac, bss, sub, , des] of m.d) {
-        const real = aps.get(bss)?.ch;
-        if ((real && real !== m.ch) || sub <= des) continue;
+      for (const [mac, , sub, , des] of m.d) {
+        if (sub <= des) continue;
         let d = dados.get(mac); if (!d) dados.set(mac, d = { ch: m.ch, b: Array(fimS).fill(0) });
         d.ch = m.ch;
         d.b[b] += sub;
@@ -21304,20 +21376,23 @@ function rodarPresenca(canal, espera) {
   }, 100);
   function concluir() {
     fim();
-    if (![...ouvido.values()].some(o => o.filter(v => v > 0).length > fimS * (canal ? .7 : .05))) { alertar('Faltaram medições durante o teste, talvez pelo cabo. Repita o teste.'); abrir('provocar'); return; }
+    if (![...ouvido.values()].some(ouviuBem)) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); abrir('provocar'); return; }
     let r = [...dados].filter(([mac]) => !conhecido(mac)).map(([mac, d]) => {
       const o = ouvido.get(d.ch), tx = d.b.map((v, i) => o[i] > 0 ? v / Math.max(o[i], .15) : null);
       // Quem já transmite o tempo todo só conta quando passa bem do seu próprio normal.
       const fora = tx.filter((v, i) => v != null && fases.some(f => !f.dentro && i >= f.ini + SAIR && i < f.fim));
       const disp = Analise.disparos(tx, Math.max(2500, 2.5 * (mediana(fora) || 0)), 10), l = jogos.map(j => Analise.presenca(disp, j));
-      return { mac, nome: fabricante(mac).nome, tx, l, ...Analise.melhorAtraso(l) };
-    }).filter(a => a.l.some(q => q.k + q.h));
+      const bytes = jogos[0].map(j => { const c = tx.slice(j.ini, j.fim).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; });
+      return { mac, nome: fabricante(mac).nome, tx, l, pa: canal ? Analise.posto(bytes, jogos[0].map(j => !!j.dentro)) : 0, ...Analise.melhorAtraso(l) };
+    });
     const n = r.filter(Analise.testavel).length, passoG = Math.max(1, Math.ceil(fimS / 150));
-    r.forEach(a => a.v = Analise.vereditoPresenca(a, n));
-    r.sort((a, b) => a.p - b.p || b.k - a.k);
+    // Aviso pequeno só chega a "talvez": qualquer troca de dados do aparelho pode imitar.
+    r.forEach(a => { a.v = Analise.vereditoPresenca(a, n); if (a.v === 'nao' && a.pa && a.pa * r.length < .05) { a.v = 'talvez'; a.aviso = true; } });
+    const nOuv = r.length;
+    r.sort((a, b) => (b.v !== 'nao') - (a.v !== 'nao') || a.p - b.p || b.k - a.k);
     r = r.slice(0, 40).map(({ tx, ...a }, i) => i < 5 ? { ...a, serie: Array.from({ length: Math.ceil(fimS / passoG) }, (_, j) => { const c = tx.slice(j * passoG, (j + 1) * passoG).filter(v => v != null); return c.length ? Math.round(Math.max(...c)) : 0; }) } : a);
-    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), vazio: jogos.map(j => Analise.presenca([], j)), aparelhos: r, total: Math.max(1, n) });
-    if (comodo(local).testes.length > 20) comodo(local).testes.shift();
+    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), vazio: jogos.map(j => Analise.presenca([], j)), aparelhos: r, ouvidos: nOuv, total: Math.max(1, n) });
+    if (comodo(local).testes.length > 60) comodo(local).testes.shift();
     salvar(); abrir('provocar');
   }
 }
@@ -21326,10 +21401,10 @@ const RESP = { reagiu: ['forte', 'Reagiu'], talvez: ['suspeito', 'Talvez, repita
 function telaProvocar() {
   canais();
   const ts = comodo().testes, cx = $('#resultados');
-  const luz = ts.filter(t => t.tipo === 'luz' && String(t.canal) === canalTeste).length;
+  const luz = ts.filter(t => t.tipo === 'luz' && t.total && String(t.canal) === canalTeste).length;
   $('#pipsLuz').replaceChildren(...Array.from({ length: Math.max(RODADAS, luz) }, (_, i) => el('i', { class: i < luz ? 'ok' : '' })));
   $('#txtLuz').textContent = luz < RODADAS ? `${luz} de ${RODADAS} rodadas` : `${luz} rodadas`;
-  for (const [id, tp] of [['#txtMov', 'movimento'], ['#txtPres', 'presenca'], ['#txtCtl', 'controle']]) { const q = ts.filter(t => t.tipo === tp && (!t.canal || String(t.canal) === canalTeste)).length; $(id).textContent = q ? `Feito ${q === 1 ? '1 vez' : q + ' vezes'}` : ''; }
+  for (const [id, tp] of [['#txtMov', 'movimento'], ['#txtPres', 'presenca'], ['#txtCtl', 'controle']]) { const q = ts.filter(t => t.tipo === tp && (t.total || tp === 'presenca') && (!t.canal || String(t.canal) === canalTeste)).length; $(id).textContent = q ? `Feito ${q === 1 ? '1 vez' : q + ' vezes'}` : ''; }
   // Câmera de consumidor costuma esperar um evento, então presença é o padrão. Luz ganha destaque se alguém transmite sem parar.
   const sempre = [...ests.values()].some(e => String(e.ch) === canalTeste && !conhecido(e.mac) && continuo(e.mac));
   $('#btPres').classList.toggle('p', !sempre); $('#btTeste').classList.toggle('p', sempre);
@@ -21338,29 +21413,35 @@ function telaProvocar() {
   const reag = t.aparelhos.filter(a => a.v === 'reagiu').length;
   const hora = new Date(t.quando).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   let frase;
-  if (t.tipo === 'coberto') frase = t.aparelhos[0].v === 'nao' ? 'A reação sumiu com o objeto coberto. Descubra e repita uma vez para ter certeza.' : 'Ele ainda acompanha a luz. A câmera deve ser outro objeto, ou o pano deixou passar luz.';
+  if (t.tipo === 'coberto') {
+    const r = Analise.decidir(ts, t.aparelhos[0].mac, t.canal);
+    frase = r.queda === 'caiu' ? `A reação foi menor nas ${r.cobertas} vezes com o objeto coberto. Descubra, veja se ela volta e olhe o objeto de perto.`
+      : r.queda === 'pouco' ? `A reação foi menor, mas ainda não dá para concluir. Precisa de ${RODADAS} rodadas descobertas e ${RODADAS} cobertas (${r.luz} e ${r.cobertas} até agora).`
+      : r.queda === 'nao' ? 'Não houve queda clara na reação. Pode ser outro objeto, ou o pano deixou passar luz.' : 'Falta o teste de luz neste cômodo e canal, para comparar.';
+  }
   else if (t.tipo === 'controle') frase = reag ? 'Algum aparelho combinou mesmo sem luz. Desconfie do resultado dele no teste de luz.' : 'Ninguém combinou sem luz, como esperado.';
-  else if (t.tipo === 'presenca') frase = t.aparelhos.some(a => !conhecido(a.mac) && reacoes(a.mac, [comodo()]).presForte) ? 'Somando os testes, o indício é forte. Você pode localizar o aparelho.'
+  else if (t.tipo === 'presenca') frase = t.aparelhos.some(a => !conhecido(a.mac) && Analise.decidir(ts, a.mac, t.canal).presForte) ? 'Somando os testes, o indício é forte. Você pode localizar o aparelho.'
     : reag ? 'Alguém começou a transmitir quando você entrou. Seu celular e sensores de presença também fazem isso. Repita para confirmar.'
+    : t.aparelhos.some(a => a.aviso) ? 'Alguém mandou um pouco mais de dados quando você entrou. Pode ser um aviso de câmera. Repita para conferir.'
     : t.aparelhos.some(a => a.v === 'talvez') ? 'Alguém pode ter reagido às suas entradas. Repita: as rodadas se somam.'
     : `Ninguém começou a transmitir nas entradas, com espera de ${t.espera / 60} min. ` + (t.espera < 300 ? 'Repita com uma espera maior: algumas câmeras levam minutos para disparar de novo.' : 'Isso não descarta câmera que só grava no cartão.');
   else if (t.tipo === 'movimento') frase = reag ? 'Alguém transmite mais quando você se mexe. Seu corpo também altera o sinal, então confirme com o teste de luz e com o objeto coberto.' : 'Ninguém acompanhou seus movimentos. Câmera que só dispara ao ver alguém não segue este ritmo: use o teste de presença.';
   else {
-    const n = ts.filter(x => x.tipo === 'luz' && x.canal === t.canal).length;
-    const f = t.aparelhos.some(a => !conhecido(a.mac) && reacoes(a.mac, [comodo()]).forte);
-    frase = f ? 'Somando as rodadas, o indício é forte. Você pode localizar o aparelho.'
+    const n = ts.filter(x => x.tipo === 'luz' && x.total && x.canal === t.canal).length;
+    const f = t.aparelhos.some(a => !conhecido(a.mac) && Analise.decidir(ts, a.mac, t.canal).luzForte);
+    frase = !t.total ? 'Ninguém transmitiu o bastante neste canal, então a rodada não conta.'
+      : f ? 'Somando as rodadas, o indício é forte. Você pode localizar o aparelho.'
       : n < RODADAS ? `Rodada ${n} de ${RODADAS}. ` + (reag ? 'Alguém reagiu. Repita para confirmar.' : 'Uma rodada sem reação não descarta câmera. Repita.')
-      : !t.total ? 'Nenhum aparelho transmitiu o bastante neste canal para ser testado.'
       : reag ? `${n} rodadas feitas. Houve reação, mas a soma ainda não é forte. Repita ou tente o teste de presença.`
       : `${n} rodadas sem indício forte neste canal. Tente o teste de presença. Câmeras que só gravam no cartão não aparecem aqui.`;
   }
-  const nos = t.aparelhos.slice(0, 5).map(a => {
+  const nos = t.aparelhos.slice(0, 5).filter(a => t.tipo !== 'presenca' || a.v !== 'nao' || a.k + a.h).map(a => {
     const g = el('div'), fx = [];
     if (t.tipo === 'presenca') fx.push(...t.faixas); else t.seq.forEach((s, i) => { if (a.serie && s && t.tipo !== 'controle') fx.push([i * 4, (i + 1) * 4]); });
     if (a.serie) grafico(g, a.serie, { faixas: fx, min: 0, max: Math.max(...a.serie) || 1, alt: 72, rot: taxa, rx: i => Math.round(i * (t.seg || 1)) + ' s', x0: '0 s', x1: Math.round(a.serie.length * (t.seg || 1)) + ' s' });
     const [n, txt] = RESP[a.v];
     return el('div', { class: 'res' }, el('header', {}, el('b', {}, nomeDe(a.mac) + ' ', el('span', { class: 'mono sec' }, doisPontos(a.mac))),
-      el('span', { class: 'sec num' }, t.tipo === 'presenca' ? `${a.k} de ${a.K} entradas` + (ATRASOS[a.i] ? `, uns ${ATRASOS[a.i]} s depois` : '') + (a.h ? `, e ${vezes(a.h)} sem você` : '') : a.v === 'nao' ? '' : `${a.razao.toFixed(1).replace('.', ',')} vezes mais tráfego ${t.tipo === 'movimento' ? 'com movimento' : 'com luz'}`), selo(n, txt)), g);
+      el('span', { class: 'sec num' }, a.aviso ? 'aviso pequeno' : t.tipo === 'presenca' ? `${a.k} de ${a.K} entradas` + (ATRASOS[a.i] ? `, uns ${ATRASOS[a.i]} s depois` : '') + (a.h ? `, e ${vezes(a.h)} sem você` : '') : a.v === 'nao' ? '' : `${a.razao.toFixed(1).replace('.', ',')} vezes mais tráfego ${t.tipo === 'movimento' ? 'com movimento' : 'com luz'}`), selo(n, txt)), g);
   });
   cx.replaceChildren(...[el('div', { style: 'margin-bottom:14px' }, el('h2', {}, `${NOME_TESTE[t.tipo]} ${t.canal ? 'no canal ' + t.canal : 'em todos os canais'}, ${hora}`), el('p', { class: 'sec' }, frase)),
     nos.length ? el('div', { class: 'leg', style: 'margin-bottom:10px' }, el('span', {}, el('i', { style: 'background:var(--azul);height:3px;vertical-align:3px' }), 'dados enviados'), t.tipo === 'controle' ? null : el('span', {}, el('i', { style: 'background:var(--laranja);opacity:.4' }), t.tipo === 'movimento' ? 'você se mexendo' : t.tipo === 'presenca' ? 'você no cômodo' : 'tela piscando')) : null, ...nos].filter(Boolean));
@@ -21402,7 +21483,7 @@ function telaLocalizar() {
   let tx = salvo.eventos[seguindo] ? 'Em silêncio. Ande pelo cômodo para ele transmitir.' : 'Esperando ele transmitir…';
   if (ja != null) tx = antes == null ? 'Medindo…' : ja - antes >= 4 ? 'Esquentando' : ja - antes <= -4 ? 'Esfriando' : 'Estável';
   $('#tendencia').textContent = tx;
-  $('#faixa').textContent = ja == null ? '' : ja > -45 ? 'Muito perto, provavelmente a menos de 2 metros.' : ja > -60 ? 'Provavelmente neste cômodo.' : ja > -72 ? 'Pode estar no cômodo ao lado.' : 'Longe, talvez em outro apartamento.';
+  $('#faixa').textContent = ja == null ? '' : ja > -45 ? 'Sinal muito forte. Procure por aqui.' : ja > -60 ? 'Sinal forte, talvez neste cômodo.' : ja > -72 ? 'Sinal médio, talvez no cômodo ao lado.' : 'Sinal fraco, talvez em outro apartamento.';
   const pts = Array.from({ length: 40 }, (_, i) => em((39 - i) * 1000, (40 - i) * 1000));
   grafico($('#grafSinal'), pts, { min: -95, max: -25, rot: v => v + ' dBm', rx: i => 'há ' + (39 - i) + ' s', x0: 'há 40 s', x1: 'agora' });
 }
@@ -21424,14 +21505,17 @@ function tom(hz, volume, dur) {
 
 // ------------------------------------------------------------ tela Rede
 let lanOcupada = false, lanMsg = '';
-const PORTA_VIDEO = { 554: 'RTSP', 8554: 'RTSP', 10554: 'RTSP', 34567: 'XMEye', 37777: 'Dahua', 8899: 'ONVIF', 1935: 'RTMP', 9000: 'Reolink' };
+const PORTA_VIDEO = { 554: 'RTSP', 8554: 'RTSP', 10554: 'RTSP', 34567: 'XMEye', 37777: 'Dahua', 8899: 'ONVIF', 2020: 'ONVIF da Tapo', 8800: 'Tapo', 1935: 'RTMP', 9000: 'Reolink' };
 function nivelHost(h) {
   const q = [];
   let p = 0;
   for (const s of h.svc) {
     if (s.p === 'onvif') { p += 100; q.push('se anuncia como câmera (ONVIF)' + (s.x.trim() ? ': ' + decodificar(s.x.trim()) : '')); }
     if (s.p === 'p2p') { p += 90; q.push('responde ao protocolo de minicâmeras P2P'); }
-    if (s.p === 'mdns') { p += s.x === '_hap' ? 5 : 80; q.push(s.x === '_hap' ? 'é um aparelho de casa inteligente (HomeKit)' : 'anuncia serviço de vídeo'); }
+    if (s.p === 'tplink') { const c = /camera|doorbell/i.test(s.x); if (c) p += 100; q.push((c ? 'diz que é câmera TP-Link: ' : 'diz que é ') + s.x); }
+    if (s.p === 'dahua') { p += 100; q.push('se anuncia como câmera da família Dahua, Imou ou Intelbras' + (s.x ? ': ' + s.x : '')); }
+    if (s.p === 'mdns' && !s.x) q.push('respondeu com um serviço desconhecido');
+    else if (s.p === 'mdns') { p += s.x === '_hap' ? 5 : 80; q.push(s.x === '_hap' ? 'é um aparelho de casa inteligente (HomeKit)' : 'anuncia serviço de vídeo'); }
     if (s.p === 'ssdp') { if (s.x) q.push('se identifica como ' + s.x); if (/camera|ipcam|nvr|dvr/i.test(s.x)) p += 80; }
   }
   for (const o of h.portas) {
@@ -21440,7 +21524,7 @@ function nivelHost(h) {
     else { q.push(`porta ${o.p} aberta` + (o.x ? ': ' + o.x : '')); if (/ipcam|netcam|webcam|camera|hikvision|dahua|dvr|nvr|goahead|mjpg/i.test(o.x)) p += 40; }
   }
   const f = fabricante(h.mac);
-  if (f.tipo === 'camera') { p += 60; q.unshift('fabricante de câmeras'); }
+  if (f.tipo === 'camera') { p += 40; q.unshift('fabricante de câmeras'); }
   return { nivel: h.mac === placaMac ? 'placa' : salvo.meus[h.mac] ? 'meu' : p >= 80 ? 'forte' : p >= 30 ? 'suspeito' : 'nada', pontos: p, porques: q };
 }
 const decodificar = t => { try { return decodeURIComponent(t); } catch (e) { return t; } };
@@ -21496,7 +21580,7 @@ function desenharTof() {
   }
   if (!$('#tofA')) {
     c.replaceChildren(el('h2', {}, 'Sensor VL53L0X (experimental)'), el('p', { class: 'sec', style: 'margin:6px 0 12px' }, 'Procura luz invisível e reflexos.'), el('details', { class: 'saiba', style: 'margin-bottom:10px' }, el('summary', { 'aria-label': 'Como usar o sensor' }, '?'), el('p', {}, 'Apague as luzes, aponte para uma parede vazia e calibre. Depois varra o cômodo. Infravermelho alto sugere um iluminador de 940 nm ou luz do sol. Reflexo alto sugere vidro, metal ou lente.')),
-      el('div', { class: 'acoes', style: 'margin-bottom:12px' }, el('button', { class: 'bt p', id: 'btTof', onclick: () => { if (mandar('TOF\t' + (tof.ligado ? 0 : 1))) { tof.ligado = !tof.ligado; desenharTof(); } } }), el('button', { class: 'bt', onclick: () => { if (tof.a.length < 5) return alertar('Ligue o sensor e espere um segundo.'); tof.base = { a: mediana(tof.a.slice(-20)), s: mediana(tof.s.slice(-20)) }; } }, 'Calibrar aqui')),
+      el('div', { class: 'acoes', style: 'margin-bottom:12px' }, el('button', { class: 'bt p', id: 'btTof', onclick: () => { if (mandar('TOF\t' + (tof.ligado ? 0 : 1))) { tof.ligado = !tof.ligado; desenharTof(); } } }), el('button', { class: 'bt', onclick: () => { if (tof.a.length < 5) return alertar('Ligue o sensor e espere um segundo.'); const s = tof.s.slice(-20).filter(v => v != null); if (s.length < 5) return alertar('Aponte para uma parede a menos de 2 metros e tente de novo.'); tof.base = { a: mediana(tof.a.slice(-20)), s: mediana(s) }; } }, 'Calibrar aqui')),
       el('p', { id: 'tofTxt', class: 'tend' }, ''),
       el('h3', { class: 'sec', style: 'font-size:14px;margin-top:10px' }, 'Infravermelho do ambiente'), el('div', { id: 'tofA' }),
       el('h3', { class: 'sec', style: 'font-size:14px;margin-top:10px' }, 'Reflexo do laser, corrigido pela distância'), el('div', { id: 'tofS' }));
@@ -21505,15 +21589,16 @@ function desenharTof() {
 }
 function receberTof(m) {
   // O retorno de uma superfície comum cai com o quadrado da distância.
-  const perto = m.d > 0 && m.d < 2000 ? m.d : 2000;
-  tof.a.push(m.a); tof.s.push(m.s * (perto / 1000) ** 2); tof.ult = m;
+  // Sem distância válida (estado 11 do sensor), a correção inventaria um reflexo.
+  const ok = m.q === 11 && m.d > 0 && m.d < 2000;
+  tof.a.push(m.a); tof.s.push(ok ? m.s * (m.d / 1000) ** 2 : null); tof.ult = m;
   if (tof.a.length > 100) { tof.a.shift(); tof.s.shift(); }
 }
 function telaTof() {
   if (!temTof || !tof.a.length || !$('#tofA')) return;
-  const f = v => v.toFixed(2).replace('.', ','), op = p => ({ min: 0, max: Math.max(.5, ...p) * 1.1, alt: 60, rot: f, rx: i => 'há ' + ((p.length - 1 - i) / 10).toFixed(0) + ' s', x0: '', x1: 'agora ' + f(p[p.length - 1]) });
+  const f = v => v.toFixed(2).replace('.', ','), op = p => ({ min: 0, max: Math.max(.5, ...p) * 1.1, alt: 60, rot: f, rx: i => 'há ' + ((p.length - 1 - i) / 10).toFixed(0) + ' s', x0: '', x1: p.at(-1) == null ? 'sem medida' : 'agora ' + f(p.at(-1)) });
   grafico($('#tofA'), tof.a, op(tof.a)); grafico($('#tofS'), tof.s, op(tof.s));
-  const a = mediana(tof.a.slice(-5)), s = mediana(tof.s.slice(-5)), b = tof.base;
+  const a = mediana(tof.a.slice(-5)), s = mediana(tof.s.slice(-5).filter(v => v != null)) ?? 0, b = tof.base;
   $('#tofTxt').textContent = !b ? 'Falta calibrar' : a > b.a * 3 + .3 ? 'Infravermelho alto aqui' : s > b.s * 3 + .1 ? 'Reflexo forte aqui' : 'Nada diferente';
 }
 
@@ -21523,25 +21608,28 @@ function resumo(n, c) {
   let nivel = 'nada';
   const subir = v => { if (v === 'forte' || nivel === 'nada') nivel = v; };
   if (c.achei) { subir('forte'); ev.push('Você marcou que viu uma lente ou câmera.'); }
-  const transmitiu = Object.entries(salvo.eventos).filter(([, g]) => g.l.some(r => r.comodo === n)).sort((a, b) => b[1].rssi - a[1].rssi).map(([m]) => m);
-  const macs = new Set([...c.testes.flatMap(t => t.aparelhos.filter(a => a.v !== 'nao').map(a => a.mac)), ...transmitiu]);
+  const macs = new Set([...c.testes.flatMap(t => t.aparelhos.map(a => a.mac)), ...Object.keys(c.sinal).filter(m => fabricante(m).tipo === 'camera'), ...Object.keys(salvo.eventos).filter(m => salvo.eventos[m].l.some(r => r.comodo === n))]);
+  const achados = [];
   for (const mac of macs) {
     if (conhecido(mac)) continue;
-    const r = reacoes(mac, [c]);
-    const env = (salvo.eventos[mac]?.l || []).filter(x => x.comodo === n), ue = env.at(-1);
-    if (!r.reagiu && !r.talvez && !r.mov && !r.forte && !r.pres && !r.presTalvez && !ue) continue;
-    subir(r.forte || r.sumiu ? 'forte' : 'suspeito');
-    ev.push(`${nomeDe(mac)} (${doisPontos(mac)}): ` + [ue ? `transmitiu forte ${vezes(env.length)}, a última às ${new Date(ue.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, por ${duracao(ue)}` : '', r.pres || r.presTalvez || r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` : '', r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '', r.mov ? 'reagiu ao movimento' : '', r.controle ? 'também combinou sem luz' : '', r.sumiu ? 'parou de reagir com o objeto coberto' : ''].filter(Boolean).join('; ') + `. Sugestão: ${proximo(mac)}.`);
+    // A mesma regra do radar, só com o que foi medido neste cômodo.
+    const r = reacoes(mac, [n]), env = (salvo.eventos[mac]?.l || []).filter(x => x.comodo === n), ue = env.at(-1), cam = fabricante(mac).tipo === 'camera';
+    if (!r.forte && r.pontos + (ue ? 30 : 0) + (cam ? 40 : 0) < 15) continue;
+    subir(r.forte ? 'forte' : 'suspeito');
+    achados.push([r.forte * 1000 + r.pontos, `${nomeDe(mac)} (${doisPontos(mac)}): ` + [...r.porques, ue ? `transmitiu forte ${vezes(env.length)}, a última às ${new Date(ue.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, por ${duracao(ue)}` : '', cam ? 'fabricante de câmeras' : ''].filter(Boolean).join('; ') + `. Sugestão: ${proximo(mac, [n])}.`]);
   }
+  ev.push(...achados.sort((x, y) => y[0] - x[0]).map(x => x[1]));
   const a = andamento(n), feito = [], falta = [];
   for (const [k, t] of FEITOS) (a[k] >= 1 ? feito : falta).push(a[k] > 0 && a[k] < 1 ? `${t.toLowerCase()} (em parte)` : t.toLowerCase());
-  for (const [k, x] of [['presenca', 'teste de presença'], ['movimento', 'teste de movimento']]) if (c.testes.some(t => t.tipo === k)) feito.push(x);
-  return { nivel, ev, feito, falta };
+  for (const [k, x] of [['presenca', 'teste de presença'], ['movimento', 'teste de movimento']]) if (c.testes.some(t => t.tipo === k && (t.total || k === 'presenca'))) feito.push(x);
+  // Sem radar completo e sem nenhum teste válido, dizer "nada encontrado" seria prometer demais.
+  const mediu = a.escutar >= 1 && (a.provocar >= 1 || c.testes.some(t => t.tipo === 'presenca'));
+  return { nivel, ev, feito, falta, rotulo: nivel !== 'nada' ? ROTULO[nivel] : mediu ? 'Nada encontrado' : 'Falta medir' };
 }
 const comecou = c => c.escuta > 20 || c.testes.length || c.achei || c.notas || Object.values(c.checks).some(Boolean);
 function telaRelatorio() {
   const ns = COMODOS.filter(n => salvo.comodos[n] && comecou(salvo.comodos[n]));
-  const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.nivel === 'nada' ? 'Nada encontrado' : null)),
+  const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.rotulo)),
     ...r.ev.map(t => el('p', {}, t)), r.feito.length ? el('p', { class: 'sec' }, 'Feito: ' + r.feito.join('; ') + '.') : null, r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null, c.notas ? el('p', { style: 'white-space:pre-wrap;margin-top:6px' }, c.notas) : null); });
   if (salvo.lan) { const s = salvo.lan.hosts.filter(h => ['forte', 'suspeito'].includes(nivelHost(h).nivel)); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + salvo.lan.ssid), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
   $('#relatorio').replaceChildren(...(nos.length ? nos : [el('div', { class: 'cx sec' }, 'Nada registrado ainda. O que você fizer em cada cômodo aparece aqui.')]));
@@ -21549,7 +21637,7 @@ function telaRelatorio() {
 function exportar() {
   const l = ['OBSERVER: DETECTOR DE CÂMERAS' + (demo ? ' (DEMONSTRAÇÃO, DADOS INVENTADOS)' : ''), 'Gerado em ' + new Date().toLocaleString('pt-BR'), ''];
   for (const n of COMODOS) { const c = salvo.comodos[n]; if (!c || !comecou(c)) continue; const r = resumo(n, c);
-    l.push(n.toUpperCase() + ': ' + (r.nivel === 'nada' ? 'nada encontrado' : ROTULO[r.nivel].toLowerCase()), ...r.ev, 'Feito: ' + (r.feito.join('; ') || 'nada'), 'Falta: ' + (r.falta.join('; ') || 'nada'));
+    l.push(n.toUpperCase() + ': ' + r.rotulo.toLowerCase(), ...r.ev, 'Feito: ' + (r.feito.join('; ') || 'nada'), 'Falta: ' + (r.falta.join('; ') || 'nada'));
     for (const t of c.testes) l.push(`  ${new Date(t.quando).toLocaleString('pt-BR')} ${NOME_TESTE[t.tipo]}, ${t.canal ? 'canal ' + t.canal : 'todos os canais'}: ` + (t.aparelhos.map(a => `${doisPontos(a.mac)} ${RESP[a.v][1].toLowerCase()} (p=${a.p.toFixed(4)})`).join(', ') || 'sem tráfego suficiente'));
     if (c.notas) l.push('Anotações: ' + c.notas); l.push(''); }
   if (salvo.lan) { l.push('REDE ' + salvo.lan.ssid + (salvo.lan.completa ? '' : ' (busca incompleta)')); for (const h of salvo.lan.hosts) l.push(`  ${h.ip} ${doisPontos(h.mac)} ${nomeDe(h.mac)}, ${fabricante(h.mac).nome}: ${ROTULO[nivelHost(h).nivel].toLowerCase()}. ${nivelHost(h).porques.join('; ')}`); l.push(''); }
@@ -21639,7 +21727,7 @@ const suspeitos = () => [...ests.values()].map(e => [e, avaliar(e)]).filter(([, 
 const FEITOS = [['escutar', 'Radar'], ['provocar', 'Teste de luz'], ['rede', 'Rede'], ['olhar', 'Olhar']];
 function andamento(n = salvo.comodo) {
   const c = salvo.comodos[n] || { escuta: 0, testes: [], checks: {} }, porCanal = {};
-  for (const t of c.testes) if (t.tipo === 'luz') porCanal[t.canal] = (porCanal[t.canal] || 0) + 1;
+  for (const t of c.testes) if (t.tipo === 'luz' && t.total) porCanal[t.canal] = (porCanal[t.canal] || 0) + 1;
   return { escutar: Math.min(1, c.escuta / META_ESCUTA), provocar: Math.min(1, Math.max(0, ...Object.values(porCanal)) / RODADAS), rede: salvo.lan?.completa ? 1 : 0, olhar: CHECKS.filter(([k]) => c.checks[k]).length / CHECKS.length };
 }
 $('#abas').append(...TELAS.map(([id, t, ic]) => { const b = el('button', { id: 'ir-' + id, onclick: () => abrir(id) }); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[ic]}</svg>`; b.append(t); return b; }));
@@ -21690,8 +21778,17 @@ function transmitir(t, acao) {
   b.hidden = false;
   clearTimeout(transmitir.t); transmitir.t = setTimeout(() => b.hidden = true, acao ? 20000 : 9000);
 }
+// Registros de outro dia podem ser de outro lugar: pergunta uma vez se é para começar do zero.
+let perguntouLugar = false;
+function lugarNovo() {
+  const q = [...Object.values(salvo.comodos).flatMap(c => c.testes.map(t => t.quando)), ...Object.values(salvo.eventos).map(g => g.l.at(-1).fim), salvo.lan?.quando || 0].filter(Boolean);
+  if (perguntouLugar || demo || !q.length || Date.now() - Math.max(...q) < 12 * 3600e3) return false;
+  perguntouLugar = true;
+  transmitir('Há registros de ' + new Date(Math.max(...q)).toLocaleDateString('pt-BR') + '. Está em outro lugar?', ['Começar do zero', () => $('#btZerar').click()]);
+  return true;
+}
 function vigiar() {
-  if (teste || tutorial || !porta) return;
+  if (teste || tutorial || !porta || lugarNovo()) return;
   for (const [e, a] of suspeitos()) if (a.nivel === 'forte' && !avisados.has(e.mac)) { avisados.add(e.mac); return transmitir(`Indício forte: ${nomeDe(e.mac)}. Pode ser uma unidade camuflada.`, ['Ver', () => ficha(e.mac)]); }
 }
 const PASSOS = [
@@ -21783,7 +21880,7 @@ $('#btLuz').onclick = () => { luzLigada = !luzLigada; $('#btLuz').textContent = 
 $('#btCoberto').onclick = () => {
   const e = ests.get($('#alvo').value);
   if (!e) return alertar('Escolha o aparelho procurado primeiro.');
-  if (!reacoes(e.mac).reagiu) return alertar('Este aparelho ainda não reagiu ao teste de luz. Rode o teste de luz antes, com o objeto descoberto.');
+  if (!Analise.decidir(comodo().testes.filter(t => t.canal === e.ch), e.mac, e.ch).luz) return alertar('Falta com o que comparar. Rode antes o teste de luz neste cômodo, com o objeto descoberto.');
   rodarTeste('coberto', e.ch, e.mac);
 };
 $('#btSom').onclick = () => { som = !som; audio ||= new AudioContext(); audio.resume(); $('#btSom').textContent = som ? 'Som ligado' : 'Som desligado'; $('#btSom').setAttribute('aria-pressed', som); };

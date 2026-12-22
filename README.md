@@ -20,7 +20,7 @@ Pelo terminal: `pio run -t upload`.
 
 O `platformio.ini` usa a plataforma [pioarduino](https://github.com/pioarduino/platform-espressif32), porque a oficial parou no Arduino 2.x e o firmware usa o 3.3.0. A versão está fixada.
 
-Quem já usa o firmware 1.0 precisa gravar o 1.1 para apagar a luz colorida da placa.
+Quem usa o firmware 1.0 ou 1.1 precisa gravar o 1.2. Ele reconhece câmeras Tapo, Imou e parecidas na busca em Rede.
 
 ### Luzes da placa
 
@@ -43,8 +43,9 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 2. Em **Radar**, espere uns 2 minutos e passe na frente da câmera. Quem transmite forte fica marcado, com horário e duração, mesmo depois de se calar.
 3. Em **Testes**, comece por **Presença**: deixe a placa e o tablet no cômodo, saia e entre quando ouvir três bipes. Serve para câmera que só transmite ao ver alguém. Faça 2 vezes, com seu celular fora do cômodo ou em modo avião.
 4. Se a câmera transmite o tempo todo, use **Luz**, no escuro, pelo menos 3 vezes, e depois **Controle**. Ninguém deve reagir no controle.
-5. Se ela reagiu à luz, cubra a câmera e use **Localizar > Testar com o objeto coberto**. A reação deve sumir.
-6. Repita com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
+5. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
+6. Em **Rede**, conecte ao seu Wi-Fi. Uma Tapo deve aparecer como câmera, com o modelo.
+7. Repita com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
 ## O que ele não vê
 
@@ -56,7 +57,7 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 | Vídeo em ritmo constante | Os testes podem falhar. Use Rede e Olhar |
 | Wi-Fi 6 ou transmissão com várias antenas | A placa pode não conseguir medir |
 
-Nenhum resultado prova que um lugar não tem câmera.
+Nenhum resultado prova que um lugar não tem câmera. A taxa de acerto em casas reais ainda não foi medida.
 
 ## VL53L0X (opcional, experimental)
 

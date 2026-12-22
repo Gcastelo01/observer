@@ -264,7 +264,7 @@ img,svg{-webkit-user-drag:none}
         <use href="#pyl" transform="translate(330 24) scale(.86)"/></svg>
       <div><h1>Conecte a placa</h1><p>Precisamos de mais pylons! Ligue o cabo USB e o radar começa sozinho.</p><div class="acoes"><button class="bt p" id="iniIr">Conectar placa</button><button class="bt" id="iniDemo">Demonstração</button><button class="bt" id="iniTut">Tutorial rápido</button></div></div></div>
     <div id="comPlaca" class="pilha">
-    <p id="iniFw" class="nota" hidden>Grave o firmware 1.1 para apagar a luz colorida da placa nos testes.</p>
+    <p id="iniFw" class="nota" hidden>Grave o firmware 1.2 para a busca em Rede reconhecer câmeras Tapo, Imou e parecidas.</p>
     <div id="apsSuspeitos" style="display:grid;gap:8px"></div>
     <div class="sondagem">
       <div class="radar">
@@ -312,12 +312,13 @@ img,svg{-webkit-user-drag:none}
       <div class="cx"><div class="gigante num" id="forca">–</div><div class="termo" aria-hidden="true"><i id="agulha" hidden></i></div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
       <div class="cx"><h2>Sinal nos últimos 40 segundos</h2><div id="grafSinal"></div></div>
     </div>
-    <div class="cx"><div class="tit"><h2>Achou um objeto suspeito?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Cubra o objeto com um pano grosso e rode o teste. Se o aparelho reagia à luz e parou, o objeto coberto provavelmente é a câmera.</p></details></div><p class="sec" style="margin:4px 0 12px">Cubra com um pano e veja se a reação some.</p>
+    <div class="cx"><div class="tit"><h2>Achou um objeto suspeito?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Compara a reação à luz com o objeto descoberto e coberto por um pano grosso. São 3 rodadas de cada, sem mudar a placa e o tablet de lugar. É uma pista: confirme olhando o objeto.</p></details></div><p class="sec" style="margin:4px 0 12px">Cubra com um pano e veja se a reação diminui.</p>
+      <label class="campo" style="margin-bottom:12px;max-width:340px">Objeto<input type="text" id="objeto" maxlength="40" placeholder="Ex.: relógio da estante"></label>
       <button class="bt" id="btCoberto">Testar com o objeto coberto</button></div>
   </section>
 
   <section data-tela="rede" hidden>
-    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz.</p></details></div>
+    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz. Quem não responde aqui ainda pode ser câmera.</p></details></div>
     <form class="cx acoes" id="formRede">
       <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
       <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>

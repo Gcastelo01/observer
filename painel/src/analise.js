@@ -17,43 +17,60 @@ const Analise = (() => {
     }
   }
 
-  // Maior correlação, entre os atrasos possíveis, da luz com o tráfego.
-  function combinar(z, dp, seq) {
-    let melhor = { r: -1, atraso: 0 };
-    for (let a = 0; a <= ATRASO_MAX; a++) {
-      let soma = 0;
-      for (let k = 0; k < SIMBOLOS; k++) {
-        const sinal = seq[k] ? 1 : -1;
-        for (let i = 0; i < POR_SIMBOLO; i++) soma += sinal * z[k * POR_SIMBOLO + i + a];
+  // Todas as 6.344 sequências que o sorteio pode gerar. Comparar com todas dá sempre o mesmo resultado.
+  let todas = null;
+  function sequencias() {
+    if (todas) return todas;
+    todas = [];
+    const s = [];
+    (function monta(uns, corrida) {
+      if (s.length === SIMBOLOS) { todas.push(Int8Array.from(s, v => v ? 1 : -1)); return; }
+      for (const v of [0, 1]) {
+        const c = s.length && s[s.length - 1] === v ? corrida + 1 : 1;
+        if (c > 3 || (v ? uns === SIMBOLOS / 2 : s.length - uns === SIMBOLOS / 2)) continue;
+        s.push(v); monta(uns + v, c); s.pop();
       }
-      const r = dp[a] ? soma / (PONTOS * dp[a]) : 0;
-      if (r > melhor.r) melhor = { r, atraso: a };
-    }
-    return melhor;
+    })(0, 0);
+    return todas;
   }
 
+  // Compara a luz com o tráfego, em todos os atrasos possíveis, e conta quantas outras sequências combinariam tão bem.
   // bytes: um valor por segundo, com PONTOS + ATRASO_MAX posições.
-  function testar(bytes, seq, sorteios = 3000, rnd = Math.random) {
+  function testar(bytes, seq) {
     const total = bytes.reduce((a, b) => a + b, 0);
     if (total < 4000 || bytes.length < PONTOS + ATRASO_MAX) return { suficiente: false, p: 1, r: 0, atraso: 0, razao: 1, total };
-    const x = bytes.map(b => Math.log(1 + b / 400));
-    const m = x.reduce((a, b) => a + b, 0) / x.length;
-    const z = x.map(v => v - m);
-    const dp = [];
+    const x = bytes.map(b => Math.log(1 + b / 400)), m = x.reduce((a, b) => a + b, 0) / x.length;
+    const blocos = [];
     for (let a = 0; a <= ATRASO_MAX; a++) {
       let s = 0, q = 0;
-      for (let i = 0; i < PONTOS; i++) { s += z[i + a]; q += z[i + a] ** 2; }
-      dp.push(Math.sqrt(Math.max(0, q / PONTOS - (s / PONTOS) ** 2)));
+      const b = new Float64Array(SIMBOLOS);
+      for (let i = 0; i < PONTOS; i++) { const v = x[i + a] - m; s += v; q += v * v; b[Math.floor(i / POR_SIMBOLO)] += v; }
+      const dp = Math.sqrt(Math.max(0, q / PONTOS - (s / PONTOS) ** 2));
+      blocos.push(dp > 1e-9 ? b.map(v => v / (PONTOS * dp)) : new Float64Array(SIMBOLOS));
     }
-    const real = combinar(z, dp, seq);
+    const combinar = sinais => {
+      let r = -1, atraso = 0;
+      for (let a = 0; a <= ATRASO_MAX; a++) { let c = 0; for (let k = 0; k < SIMBOLOS; k++) c += sinais[k] * blocos[a][k]; if (c > r) { r = c; atraso = a; } }
+      return { r, atraso };
+    };
+    const real = combinar(seq.map(v => v ? 1 : -1)), ref = sequencias();
     let iguais = 0;
-    for (let i = 0; i < sorteios; i++) if (combinar(z, dp, sortear(rnd)).r >= real.r - 1e-9) iguais++;
+    for (const s of ref) if (combinar(s).r >= real.r - 1e-9) iguais++;
     let on = 0, off = 0;
     for (let k = 0; k < SIMBOLOS; k++) for (let i = 0; i < POR_SIMBOLO; i++) {
       const b = bytes[k * POR_SIMBOLO + i + real.atraso];
       if (seq[k]) on += b; else off += b;
     }
-    return { suficiente: true, p: (iguais + 1) / (sorteios + 1), r: real.r, atraso: real.atraso, razao: (on + 1) / (off + 1), total };
+    return { suficiente: true, p: iguais / ref.length, r: real.r, atraso: real.atraso, razao: (on + 1) / (off + 1), total };
+  }
+
+  // Divide pelo tempo realmente ouvido, para uma janela perdida não parecer queda de tráfego.
+  // ouvido: ms ouvidos em cada fração de duração bin. Se a perda foi grande, ou diferente entre luz e pausa, não vale.
+  function exposicao(ouvido, seq, bin) {
+    const f = ouvido.map(v => Math.min(1.5, v / bin)), media = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const on = [], off = [];
+    f.slice(0, PONTOS).forEach((v, i) => (seq[Math.floor(i / POR_SIMBOLO)] ? on : off).push(Math.min(1, v)));
+    return { valida: media(f) > .85 && f.filter(v => v < .3).length <= 2 && Math.abs(media(on) - media(off)) < .06, taxa: b => b.map((v, i) => f[i] < .3 ? null : v / (f[i] * bin / 1000)) };
   }
 
   // Quanto mais aparelhos testados ao mesmo tempo, mais rigoroso o limite.
@@ -105,6 +122,79 @@ const Analise = (() => {
     const p = Math.min(1, r.p * Math.max(1, testados));
     return p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
   }
-  return { disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  // Aviso pequeno demais para contar como disparo: compara os bytes de cada trecho, por posição na ordem.
+  // Exato para uma rodada: chance de K trechos sorteados somarem posições tão altas.
+  function posto(valores, dentro) {
+    const N = valores.length, K = dentro.filter(Boolean).length;
+    if (!K || K === N) return 1;
+    const rk = valores.map(v => valores.filter(w => w < v).length * 2 + valores.filter(w => w === v).length - 1);   // empates dividem a posição
+    const alvo = rk.reduce((s, r, i) => s + (dentro[i] ? r : 0), 0);
+    const n = Array.from({ length: K + 1 }, () => new Map());
+    n[0].set(0, 1);
+    for (const r of rk) for (let k = K; k > 0; k--) for (const [s, q] of n[k - 1]) n[k].set(s + r, (n[k].get(s + r) || 0) + q);
+    let tot = 0, ig = 0;
+    for (const [s, q] of n[K]) { tot += q; if (s >= alvo) ig += q; }
+    return ig / tot;
+  }
+
+  // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
+  const RODADAS = 3, ATRASOS = [0, 30];
+  function decidir(testes, mac, canal) {
+    const de = tipo => testes.filter(t => t.tipo === tipo).map(t => ({ t, a: t.aparelhos.find(x => x.mac === mac) }));
+    const com = l => l.filter(x => x.a), media = l => l.reduce((x, y) => x + y, 0) / l.length;
+    const r = { luz: 0, reagiu: 0, talvez: 0, controle: 'ausente', mov: 0, movFeito: false, pres: 0, presTalvez: 0, entradas: 0, viu: 0, queda: 'sem', cobertas: 0, forte: false };
+    // Luz: junta as rodadas de um canal, fica com o canal que tem mais rodadas dele.
+    const porCanal = {};
+    for (const x of com(de('luz'))) (porCanal[x.t.canal] ||= []).push(x);
+    const luz = Object.values(porCanal).sort((a, b) => b.length - a.length)[0] || [];
+    if (luz.length) {
+      const c = luz[0].t.canal, alvos = new Set(testes.filter(t => t.tipo === 'luz' && t.canal === c).flatMap(t => t.aparelhos.map(a => a.mac))).size;
+      const ctl = com(de('controle').filter(x => x.t.canal === c));
+      r.controle = !ctl.length ? 'ausente' : ctl.some(x => x.a.v === 'reagiu') ? 'reagiu' : 'limpo';
+      r.luz = luz.length;
+      if (r.controle !== 'reagiu') {
+        r.reagiu = luz.filter(x => x.a.v === 'reagiu').length; r.talvez = luz.filter(x => x.a.v === 'talvez').length;
+        const razao = Math.exp(media(luz.map(x => Math.log(x.a.razao))));
+        r.luzForte = luz.length >= RODADAS && razao > 1.05 && juntar(luz.map(x => x.a.p)) * alvos < .002;
+      }
+      // Objeto coberto: só vale a queda do efeito, medida no mesmo canal e repetida. "Não reagiu" sozinho não prova nada.
+      const cob = com(de('coberto').filter(x => x.t.canal === c)), obj = cob.at(-1)?.t.obj || '', mesmos = cob.filter(x => (x.t.obj || '') === obj);
+      if (mesmos.length) {
+        const A = luz.map(x => Math.log(x.a.razao)), C = mesmos.map(x => Math.log(x.a.razao));
+        r.obj = obj; r.cobertas = C.length;
+        r.queda = mesmos.at(-1).a.v === 'reagiu' || media(C) > media(A) * .5 ? 'nao' : C.length < RODADAS || A.length < RODADAS ? 'pouco' : Math.max(...C) < Math.min(...A) ? 'caiu' : 'nao';
+      }
+    }
+    for (const { a } of com(de('movimento'))) { r.movFeito = true; if (a.v === 'reagiu') r.mov++; }
+    const pr = ATRASOS.map(() => ({ k: 0, K: 0, h: 0, H: 0 })), avisos = [];
+    let n = 0, junto = 1, ouvidos = 1;
+    for (const { t, a } of de('presenca')) {
+      // Rodada em que ele ficou calado também entra na soma, se a placa estava no canal dele.
+      if (!a && t.canal && t.canal !== canal) continue;
+      pr.forEach((q, i) => { const o = a?.l[i] || t.vazio[i]; for (const z of ['k', 'K', 'h', 'H']) q[z] += o[z]; });
+      n++; junto = Math.max(junto, t.total);
+      if (a?.pa) { avisos.push(a.pa); ouvidos = Math.max(ouvidos, t.ouvidos || 1); }
+      if (a?.v === 'reagiu') r.pres++;
+      if (a?.v === 'talvez') r.presTalvez++;
+    }
+    if (n) {
+      const m = melhorAtraso(pr);
+      r.entradas = m.K; r.viu = m.k; r.nPres = n;
+      // Forte exige mais de um teste, para não confiar em uma coincidência só.
+      r.presForte = n > 1 && m.p * n * junto < .002;
+      r.aviso = avisos.length > 1 && juntar(avisos) * ouvidos * n < .01;
+    }
+    r.forte = !!(r.luzForte || r.presForte);
+    r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
+    r.porques = [
+      r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
+      r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` + (r.controle === 'ausente' ? ', falta o controle' : '') : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
+      r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
+      r.mov ? 'transmitiu mais quando você se mexeu' : '',
+      r.queda === 'caiu' && r.luzForte ? `reagiu menos nas ${r.cobertas} rodadas com o objeto coberto` : ''].filter(Boolean);
+    return r;
+  }
+
+  return { RODADAS, ATRASOS, decidir, posto, exposicao, sequencias, disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
