@@ -154,6 +154,7 @@ body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
 .canal b{color:var(--tinta);font-size:16px}.canal[aria-checked=true]{border-color:var(--foco);box-shadow:inset 0 0 0 1px var(--foco)}
 .provas{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
 .provas .cx{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.provas .bt{margin-top:auto}.provas .campo{flex:none;width:100%}.provas p{font-size:15px}
+.giro{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-top:10px}.giro svg{width:220px;height:220px;flex:none}.giro>div{flex:1;min-width:220px}
 .termo{position:relative;height:12px;margin:18px 0 6px;background:linear-gradient(90deg,#1757ac,#338ced 45%,#e76624 80%,#dc3c3d)}
 .termo i{position:absolute;top:-7px;width:4px;height:26px;margin-left:-2px;background:var(--tinta);box-shadow:0 0 0 2px var(--sup);transition:left .6s}
 @media(max-width:1020px){.sondagem{grid-template-columns:minmax(0,1fr)}.radar{max-width:420px;width:100%;margin:0 auto}}
@@ -323,6 +324,8 @@ img,svg{-webkit-user-drag:none}
       <div class="cx"><div class="gigante num" id="forca">–</div><div class="termo" aria-hidden="true"><i id="agulha" hidden></i></div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
       <div class="cx"><h2>Sinal nos últimos 40 segundos</h2><div id="grafSinal"></div></div>
     </div>
+    <div class="cx" id="caixaGiro" hidden><div class="tit"><h2>De que lado vem?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Seu corpo tampa o sinal que vem de trás. Segure o tablet junto ao peito, com a placa na frente dele, e dê uma volta lenta sem sair do lugar. A faixa mostra um lado provável, não um ponto exato. Se o aparelho estiver em outro cômodo, ela pode apontar para a porta por onde o sinal entra. Para conferir se funciona aí, teste com uma lâmpada smart que você sabe onde está.</p></details></div>
+      <div class="giro"><svg id="rosa" viewBox="-110 -110 220 220" role="img" aria-label="Direção do sinal"></svg><div><p id="giroDiz" role="status">Tablet no peito, placa na frente. Dê uma volta lenta, em uns 35 segundos.</p><button class="bt" id="btGirar" style="margin-top:12px">Girar para achar o lado</button></div></div></div>
     <div class="cx"><div class="tit"><h2>É este objeto?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Compara o sinal no meio do cômodo com o sinal colado no objeto. Se for ele, o sinal sobe muito. Se você ainda não sabe qual aparelho procurar, use Comparar todos: a lista mostra quem fica muito mais forte perto do objeto.</p></details></div>
       <div class="acoes" style="margin-top:10px"><button class="bt" id="btLonge">1. Medir no meio do cômodo</button><button class="bt" id="btPerto">2. Medir encostado</button><button class="bt" id="btEncostar">Comparar todos</button></div><p id="encostou" role="status" style="margin-top:10px"></p></div>
   </section>

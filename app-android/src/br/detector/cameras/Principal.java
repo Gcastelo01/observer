@@ -7,6 +7,10 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.hardware.usb.*;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.net.*;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -89,6 +93,7 @@ public class Principal extends Activity {
     @Override protected void onPause() {
         super.onPause();
         pingar("");
+        girar(false);
         ble.desligar();
     }
 
@@ -250,6 +255,26 @@ public class Principal extends Activity {
         js("pingDados(-1,0,0)");
     }
 
+    // ---------------------------------------------------------------- giro do tablet
+    private long giroEm;
+    private final SensorEventListener giro = new SensorEventListener() {
+        private final float[] r = new float[9];
+        @Override public void onSensorChanged(SensorEvent e) {
+            if (e.timestamp - giroEm < 90000000L) return;
+            giroEm = e.timestamp;
+            SensorManager.getRotationMatrixFromVector(r, e.values);
+            js("giroDados(" + Giro.graus(r, getWindowManager().getDefaultDisplay().getRotation()) + ")");
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
+    private void girar(boolean ligar) {
+        SensorManager m = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        m.unregisterListener(giro);
+        giroEm = 0;
+        Sensor s = m.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
+        if (ligar && (s == null || !m.registerListener(giro, s, SensorManager.SENSOR_DELAY_GAME))) js("giroDados(null)");
+    }
+
     private void fechar() {
         UsbDeviceConnection c = conexao;
         conexao = null;
@@ -274,6 +299,9 @@ public class Principal extends Activity {
         }
         @JavascriptInterface public void buscarRede() {
             runOnUiThread(new Runnable() { public void run() { Principal.this.buscarRede(); } });
+        }
+        @JavascriptInterface public void girar(final boolean ligar) {
+            runOnUiThread(new Runnable() { public void run() { Principal.this.girar(ligar); } });
         }
         @JavascriptInterface public void pingar(final String lista) {
             runOnUiThread(new Runnable() { public void run() { Principal.this.pingar(lista); } });

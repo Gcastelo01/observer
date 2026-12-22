@@ -1066,7 +1066,71 @@ function desenharPing() {
     : ritmo < .5 ? 'Ele não respondeu ao ping. Pode ser de outra rede, ou estar dormindo.'
     : ping.sabe ? 'Chamando só ele.' : `Chamando os ${ping.n} da rede, porque não sei qual endereço é o dele.`);
 }
-function sinalAlvo(r, t) { hist.push([t, r]); while (hist.length && t - hist[0][0] > 40000) hist.shift(); }
+// Direção: a pessoa gira com o tablet no peito, e cada leitura de sinal ganha o ângulo daquele instante.
+let giro = null, lado = null, rumo = null;   // giro: volta em andamento. lado: última resposta. rumo: para onde está virado agora
+const GIRO_MAX = 90, LADO_VALE = 180000, podeGirar = () => !!window.Android?.girar || demo;
+function girar() {
+  if (giro) return pararGiro('Volta cancelada.');
+  const alvo = $('#alvo').value;
+  if (seguindo !== alvo || !seguindo) seguir();
+  if (!seguindo) return;
+  const antes = lado?.alvo === seguindo && performance.now() - lado.quando < LADO_VALE && lado.d.db > 0 ? lado : null;
+  giro = { alvo: seguindo, antes, ini: performance.now(), l: [], total: 0, ult: null, vel: 0, visto: performance.now() }; lado = null; rumo = null;
+  if (!demo) Android.girar(true);
+  dizerGiro('Comece a girar, bem devagar.'); desenharRosa();
+}
+const dizerGiro = t => { $('#giroDiz').textContent = t; };
+function pararGiro(msg) {
+  giro = null; lado = null; rumo = null; if (!demo) window.Android?.girar?.(false);
+  if (msg) dizerGiro(msg); desenharRosa();
+}
+window.giroDados = g => {
+  if (!giro && !lado) return;
+  if (g == null) return pararGiro('Este tablet não informa o giro.');
+  const t = performance.now();
+  rumo = g;
+  if (giro) {
+    if (giro.ult != null) { const d = ((g - giro.ult + 540) % 360 + 360) % 360 - 180; giro.total += d; giro.vel = giro.vel * .9 + Math.abs(d) / Math.max(.02, (t - giro.visto) / 1000) * .1; }
+    giro.ult = g; giro.visto = t;
+    const falta = 24 - new Set(giro.l.map(x => Analise.fatiaDe(x[0]))).size, deu = Math.abs(giro.total) >= 350;
+    if (deu && falta <= 2 || (t - giro.ini) / 1000 > GIRO_MAX) return fimGiro();
+    dizerGiro(giro.vel > 22 ? 'Mais devagar.' : deu ? 'Continue girando. Faltam pedaços em que ele ficou calado.' : `Continue girando. ${Math.min(99, Math.round(Math.abs(giro.total) / 3.6))}%`);
+  }
+  desenharRosa();
+};
+function fimGiro() {
+  const { antes, alvo, l } = giro, d = Analise.direcao(l), j = antes && Analise.juntarDirecao(antes.d, d);
+  giro = null; navigator.vibrate?.(200);
+  lado = { alvo, d, quando: performance.now(), graus: j ? j.v === 'sim' ? j.graus : null : d.v === 'sim' ? d.graus : null, dois: j?.v === 'sim' };
+  if (d.v === 'falta') return pararGiro('Ele falou pouco durante a volta. ' + (ehBle(alvo) ? 'Gire mais devagar e repita.' : 'Ligue o ping, se der, e repita.'));
+  dizerGiro(j?.v === 'discorda' ? 'As duas voltas não concordam. Ande até outro ponto e gire de novo.'
+    : lado.graus == null ? 'Sem direção clara. Ande uns passos e gire de novo.'
+    : lado.dois ? 'As duas voltas apontam para este lado. Vire até a faixa ficar no alto e vá por ali.'
+    : 'O lado provável é este. Vire até a faixa ficar no alto. Para confirmar, ande uns passos e gire de novo.');
+  desenharRosa();
+  cuidarGiro();
+}
+function cuidarGiro() {
+  $('#caixaGiro').hidden = !podeGirar();
+  const t = performance.now();
+  if (giro && (telaAtual !== 'localizar' || seguindo !== giro.alvo || prova || teste)) pararGiro('Volta interrompida.');
+  else if (giro && t - giro.visto > 4000) pararGiro('O tablet parou de informar o giro. Tente de novo.');
+  // Depois de alguns minutos, o giroscópio já se perdeu um pouco.
+  else if (lado && (telaAtual !== 'localizar' || seguindo !== lado.alvo || t - lado.quando > LADO_VALE)) pararGiro('Dê uma volta lenta para achar o lado.');
+  $('#btGirar').textContent = giro ? 'Cancelar' : lado ? 'Girar de novo' : 'Girar para achar o lado';
+}
+// O alto do desenho é para onde a pessoa está virada. As fatias já ouvidas acendem conforme o sinal.
+function desenharRosa() {
+  const p = (g, r) => [(r * Math.sin(g * Math.PI / 180)).toFixed(1), (-r * Math.cos(g * Math.PI / 180)).toFixed(1)].join(' ');
+  const setor = (a, b, r1, r2) => `M${p(a, r1)}L${p(a, r2)}A${r2} ${r2} 0 ${b - a > 180 ? 1 : 0} 1 ${p(b, r2)}L${p(b, r1)}A${r1} ${r1} 0 ${b - a > 180 ? 1 : 0} 0 ${p(a, r1)}Z`;
+  const m = giro ? Analise.direcao(giro.l).fatias : lado?.d.fatias || [], v = m.filter(x => x != null), mn = Math.min(...v), mx = Math.max(...v), n = Analise.FATIAS, eu = rumo ?? 0;
+  let s = '';
+  for (let i = 0; i < n; i++) { const a = i * 360 / n - eu; s += `<path d="${setor(a + 1, a + 360 / n - 1, 84, 100)}" fill="${m[i] == null ? 'var(--linha)' : 'var(--azul)'}" opacity="${m[i] == null ? .6 : (.25 + .75 * (m[i] - mn) / Math.max(1, mx - mn)).toFixed(2)}"/>`; }
+  if (lado?.graus != null) s += `<path d="${setor(lado.graus - eu - 60, lado.graus - eu + 60, 22, 78)}" fill="var(--ouro)" opacity="${lado.dois ? .9 : .6}"/>`;
+  $('#rosa').innerHTML = s + '<path d="M0 -13 9 9 0 4 -9 9Z" fill="var(--tinta)"/>';
+}
+function sinalAlvo(r, t) {
+  if (giro && rumo != null) giro.l.push([rumo, r]); hist.push([t, r]); while (hist.length && t - hist[0][0] > 40000) hist.shift(); }
 const mediana = a => { a = [...a].sort((x, y) => x - y); return a.length ? a[a.length >> 1] : null; };
 function telaLocalizar() {
   if (!seguindo) return;
@@ -1729,7 +1793,7 @@ function exportar() {
 }
 
 // ------------------------------------------------------------ dados brutos, para refazer as contas depois
-const VERSAO_APP = '2.5', CHAVE_BRUTO = 'detector-bruto';
+const VERSAO_APP = '2.6', CHAVE_BRUTO = 'detector-bruto';
 let bruto = [], fwPlaca = '';
 try { bruto = JSON.parse(localStorage.getItem(CHAVE_BRUTO) || '[]'); } catch (e) {}
 // Só guarda os segundos com dados: [segundo, bytes].
@@ -1825,12 +1889,14 @@ function entrarDemo() {
     const t = performance.now();
     antes.push(!!teste?.aceso); if (antes.length > 60) antes.shift();
     voltas++;
-    bleDados(bl.filter(() => Math.random() < .4).map(([a, h, r]) => [a, h, [Math.round(r + longe(a) + 4 * g() + (seguindo === 'ble:' + a ? 8 * Math.sin(t / 7000) : 0))]]));
+    if (giro || lado) giroDados(((rumo ?? 0) + (giro ? 3.5 : 0)) % 360);
+    const anda = giro ? 7 * Math.cos((rumo - 120) * Math.PI / 180) : 8 * Math.sin(t / 7000);
+    bleDados(bl.filter(() => Math.random() < .4).map(([a, h, r]) => [a, h, [Math.round(r + longe(a) + 4 * g() + (seguindo === 'ble:' + a ? anda : 0))]]));
     if (tofOn) for (let i = 0; i < 2; i++) manda({ e: 'tof', d: 900 + 20 * g(), s: 3 + .2 * g(), a: (voltas % 60 > 45 ? 2.4 : .15) + .05 * g(), q: 11 });
     if (m === 'idle') { ini = t; return; }
     const dt = t - ini, f = dt / 1000;
     for (const [b, s, c, r] of redes) if (c === ch) manda({ e: 'ap', b, s: hex(s), c, x: 0, r });
-    manda({ e: 'w', t, dt, ch, p: 0, d: ap.filter(a => a[2] === ch && !(a[0] === 'd8f15b998877' && (prova?.fase === 'sem' || prova?.fase === 'depois' && !prova.demoVoltou))).map(a => { let [u, d] = a[4](); if (prova && a[0] === 'd8f15b998877' || ping) u ||= 90; const s = u ? Math.round(a[3] + longe(a[0]) + 4 * g() + (seguindo ? 8 * Math.sin(t / 7000) : 0) + (prova?.fase === 'perto' && a[0] === 'd8f15b998877' ? 30 : 0)) : 0, surdo = a[0] === '5e42a1c0de01' && u > 5000;
+    manda({ e: 'w', t, dt, ch, p: 0, d: ap.filter(a => a[2] === ch && !(a[0] === 'd8f15b998877' && (prova?.fase === 'sem' || prova?.fase === 'depois' && !prova.demoVoltou))).map(a => { let [u, d] = a[4](); if (prova && a[0] === 'd8f15b998877' || ping) u ||= 90; const s = u ? Math.round(a[3] + longe(a[0]) + 4 * g() + (seguindo ? anda : 0) + (prova?.fase === 'perto' && a[0] === 'd8f15b998877' ? 30 : 0)) : 0, surdo = a[0] === '5e42a1c0de01' && u > 5000;
       // Um deles imita celular: a placa lê pouco e conta pelas confirmações.
       return surdo ? [a[0], a[1], Math.round(u * f * .05), 1, Math.round(d * f), s, Math.round(u * f / PACOTE), 0, 0, 0] : [a[0], a[1], Math.round(u * f), Math.ceil(u * f / 900), Math.round(d * f), s]; }) });
     if (prova?.fase === 'depois' && ch === 6 && !prova.demoVoltou && segProva() > 5) { prova.demoVoltou = 1; manda({ e: 'j', t, ch, d: [['d8f15b998877', R1, 14, -44]] }); }
@@ -1885,7 +1951,7 @@ function abrir(id) {
 let pausado = false;
 function retomar() { if (porta && $('#luz').classList.length > 1 && modo !== 'scan' && !pausado && !teste && !checando && !medindo && !prova && !lanOcupada) { seguindo = null; mandar('SCAN'); } }
 function atualizar() {
-  cuidarPing();
+  cuidarPing(); cuidarGiro();
   if (telaAtual === 'escutar') telaEscutar();
   if (telaAtual === 'localizar') telaLocalizar();
   if (telaAtual === 'olhar') telaTof();
@@ -2038,6 +2104,7 @@ document.querySelectorAll('#fRadio button').forEach(b => b.onclick = () => { vis
 $('#btMov').onclick = () => rodarTeste('movimento', canalTeste);
 $('#btParar').onclick = () => teste?.cancelar();
 $('#btSeguir').onclick = seguir;
+$('#btGirar').onclick = () => { girar(); cuidarGiro(); };
 $('#btPing').onclick = () => { pingQuer = !ping; if (pingQuer && !quemPingar(seguindo)) podeTablet() && buscarTablet(); cuidarPing(); };
 $('#btTestarEste').onclick = () => emissor($('#alvo').value) ? testarEste($('#alvo').value) : alertar('Escolha um aparelho que o radar já tenha ouvido.');
 $('#alvoTeste').onchange = e => { alvoTeste = e.target.value; e.target.blur(); telaProvocar(); };

@@ -88,6 +88,12 @@ Olhar só um deixa o teste mais sensível, porque não é preciso descontar a ch
 
 "Não reagiu" não quer dizer que não é câmera. Aparelho ouvido só por Bluetooth não passa por esses testes, porque eles medem Wi-Fi.
 
+## De que lado vem o sinal
+
+Em **Localizar**, com o app no tablet, **Girar para achar o lado** usa o seu corpo como barreira. Segure o tablet junto ao peito, com a placa na frente, e dê uma volta lenta sem sair do lugar. O giroscópio liga cada leitura a um ângulo, e a tela mostra uma faixa larga do lado de onde o sinal chega mais forte. Uma segunda volta, alguns passos ao lado, confirma ou desmente.
+
+É uma dica, não uma seta. As paredes refletem o sinal, e a faixa pode apontar para a porta por onde ele entra. Só foi medido em simulação. Confira aí com uma lâmpada smart antes de confiar.
+
 ## Ping, para localizar mais rápido
 
 Aparelho quieto dá poucas leituras de sinal. Em **Localizar**, com o tablet no mesmo Wi-Fi que ele, **Usar ping** faz o tablet chamar o aparelho até 10 vezes por segundo, e a placa mede a força das respostas. A tela mostra quantas leituras por segundo chegam; o firmware entrega no máximo 5. Se a busca em **Rede** já ligou o IP ao endereço físico, o app chama só ele. Senão, chama os aparelhos da rede que podem ser ele, no máximo 100 vezes por segundo no total. **Comparar todos** também usa o ping quando a busca já foi feita.

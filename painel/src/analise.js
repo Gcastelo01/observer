@@ -445,6 +445,34 @@ const Analise = (() => {
     return l.sort((x, y) => (x.v !== 'sim') - (y.v !== 'sim') || y.r - x.r);
   }
 
-  return { pVolume, BLE, juntoDe, tomada, somarTomada, faltaTomada, encostar, RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  // Direção pelo giro: o corpo tampa o sinal que vem de trás. leituras: [graus, dBm].
+  // Ajusta uma subida e uma descida por volta às medianas de 24 fatias. Limites medidos em pesquisa/simula-direcao.js.
+  const FATIAS = 24, grausEntre = (a, b) => Math.abs(((a - b + 540) % 360 + 360) % 360 - 180);
+  const fatiaDe = h => Math.floor(((h % 360) + 360) % 360 / 360 * FATIAS);
+  function direcao(leituras) {
+    const c = Array.from({ length: FATIAS }, () => []);
+    for (const [h, r] of leituras) c[fatiaDe(h)].push(r);
+    const m = c.map(a => { a.sort((x, y) => x - y); return a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : null; });
+    const ks = m.map((v, i) => [(i + .5) * 360 / FATIAS, v]).filter(k => k[1] != null), n = ks.length;
+    if (n < FATIAS * .75) return { v: 'falta', fatias: m };
+    const media = ks.reduce((s, k) => s + k[1], 0) / n, V = ks.reduce((s, k) => s + (k[1] - media) ** 2, 0);
+    let o = { r2: -1 };
+    for (let g = 0; g < 360; g += 5) {
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (const [a, y] of ks) { const x = (1 + Math.cos((a - g) * Math.PI / 180)) / 2; sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      const q = sxx - sx * sx / n, b = (sxy - sx * sy / n) / q, r2 = V ? b * Math.abs(b) * q / V : 0;
+      if (r2 > o.r2) o = { graus: g, db: b, r2 };
+    }
+    return { ...o, v: o.db >= 5 && o.r2 >= .4 ? 'sim' : 'nao', fatias: m };
+  }
+  // Duas voltas, em pontos diferentes: só confirma se apontam para o mesmo lado e ao menos uma foi clara.
+  function juntarDirecao(a, b) {
+    if (!(a?.db > 0 && b?.db > 0) || (a.v !== 'sim' && b.v !== 'sim')) return null;
+    if (grausEntre(a.graus, b.graus) > 60) return { v: 'discorda' };
+    const s = f => a.db * f(a.graus * Math.PI / 180) + b.db * f(b.graus * Math.PI / 180);
+    return { v: 'sim', graus: (Math.atan2(s(Math.sin), s(Math.cos)) * 180 / Math.PI + 360) % 360 };
+  }
+
+  return { FATIAS, grausEntre, fatiaDe, direcao, juntarDirecao, pVolume, BLE, juntoDe, tomada, somarTomada, faltaTomada, encostar, RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
