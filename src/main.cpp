@@ -42,7 +42,9 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 #define USBIO painelUSB
 #endif
 
-static const char *VERSAO = "1.3";
+#include "confirmacoes.h"
+
+static const char *VERSAO = "1.4";
 static const int PINO_SDA = 8, PINO_SCL = 9;
 static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
@@ -55,6 +57,9 @@ struct Estacao {
   uint16_t subN, desN;
   int32_t rssiSoma;
   uint16_t rssiN;
+  uint32_t subC, desC;       // pacotes confirmados, enviados e recebidos
+  uint32_t ar;               // microssegundos que ele reservou para enviar (RTS)
+  uint16_t acks;             // envios avulsos confirmados
 };
 struct Rede {
   uint8_t bss[6], ssidN, canal, lado;
@@ -67,6 +72,9 @@ struct Janela {
   Rede rede[MAX_REDE];
   int nEst, nRede;
   uint32_t perdidas;
+  uint32_t ilegiveis;        // quadros MIMO: a placa só sabe que passaram
+  uint32_t ilegiveisErro;    // idem, marcados com erro pelo rádio
+  uint32_t coletivas;        // confirmações do Wi-Fi 6 que não dizem de quem são
 };
 
 // ---------------------------------------------------------------- saída JSON
@@ -136,6 +144,7 @@ static void anotarRede(const uint8_t *p, int len, int8_t rssi, uint8_t canalRadi
   }
   if (r.canal < 1 || r.canal > 13) return;
   portENTER_CRITICAL(&trava);
+  lembrarBss(r.bss);
   Janela &j = janelas[ativa];
   int k = 0;
   while (k < j.nRede && memcmp(j.rede[k].bss, r.bss, 6)) k++;
@@ -146,16 +155,48 @@ static void anotarRede(const uint8_t *p, int len, int8_t rssi, uint8_t canalRadi
   portEXIT_CRITICAL(&trava);
 }
 
+// Block Ack, RTS e ACK vão em taxa baixa e têm endereço, mesmo quando os dados são ilegíveis para esta antena.
+static void anotarControle(const uint8_t *p, int len) {
+  uint32_t agora = millis();
+  portENTER_CRITICAL(&trava);
+  Janela &j = janelas[ativa];
+  Confirmado c;
+  if (p[0] == 0x94 && lerBlockAck(p, len, agora, c)) {
+    Estacao *e = achar(j, c.sta, c.bss);
+    if (e) (c.sobe ? e->subC : e->desC) += c.pacotes;
+  } else if (p[0] == 0x94 && len >= 18 && (p[16] >> 1 & 15) == 11) {
+    j.coletivas++;           // Wi-Fi 6: confirma vários aparelhos de uma vez, por um número que não diz quem são
+  } else if (p[0] == 0xB4 && len >= 16 && ehBss(p + 4)) {
+    uint8_t sta[6];
+    memcpy(sta, p + 10, 6);
+    sta[0] &= 0xFE;          // esse bit pode vir ligado só para anunciar a largura do canal
+    Estacao *e = achar(j, sta, p + 4);
+    uint16_t us = p[2] | p[3] << 8;
+    if (e && !(us & 0x8000)) e->ar += us;
+  } else if (p[0] == 0xD4 && len >= 10) {
+    // O ACK só diz para quem é: conta se o aparelho já apareceu nesta janela.
+    for (int i = 0; i < j.nEst; i++) if (!memcmp(j.est[i].mac, p + 4, 6)) { j.est[i].acks++; break; }
+  }
+  portEXIT_CRITICAL(&trava);
+}
+
 static void aoReceber(void *buf, wifi_promiscuous_pkt_type_t tipo) {
   const wifi_promiscuous_pkt_t *q = (wifi_promiscuous_pkt_t *)buf;
   const uint8_t *p = q->payload;
   int len = q->rx_ctrl.sig_len;
+  if (tipo == WIFI_PKT_MISC) {
+    portENTER_CRITICAL(&trava);
+    if (q->rx_ctrl.rx_state) janelas[ativa].ilegiveisErro++; else janelas[ativa].ilegiveis++;
+    portEXIT_CRITICAL(&trava);
+    return;
+  }
   if (q->rx_ctrl.rx_state != 0) return;
   if (tipo == WIFI_PKT_MGMT) {
     uint8_t sub = p[0] & 0xF0;
     if (sub == 0x80 || sub == 0x50) anotarRede(p, len - 4, q->rx_ctrl.rssi, q->rx_ctrl.channel);
     return;
   }
+  if (tipo == WIFI_PKT_CTRL) { anotarControle(p, len - 4); return; }
   if (tipo != WIFI_PKT_DATA || len < 28) return;
   bool sobe = p[1] & 1, desce = p[1] & 2;
   if (sobe == desce) return;
@@ -180,7 +221,7 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
   int cheia = ativa;
   ativa = 1 - ativa;
   janelas[ativa].nEst = janelas[ativa].nRede = 0;
-  janelas[ativa].perdidas = 0;
+  janelas[ativa].perdidas = janelas[ativa].ilegiveis = janelas[ativa].ilegiveisErro = janelas[ativa].coletivas = 0;
   portEXIT_CRITICAL(&trava);
   if (!valida) return;
   Janela &j = janelas[cheia];
@@ -201,7 +242,7 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
     ultimaRede = fim;
     modoRede = canal;
   }
-  fila = "{\"e\":\"w\",\"t\":" + String(fim) + ",\"dt\":" + String(fim - inicio) + ",\"ch\":" + String(canal) + ",\"p\":" + String(j.perdidas) + ",\"d\":[";
+  fila = "{\"e\":\"w\",\"t\":" + String(fim) + ",\"dt\":" + String(fim - inicio) + ",\"ch\":" + String(canal) + ",\"p\":" + String(j.perdidas) + ",\"m\":" + String(j.ilegiveis) + ",\"mx\":" + String(j.ilegiveisErro) + ",\"mc\":" + String(j.coletivas) + ",\"d\":[";
   for (int i = 0; i < j.nEst; i++) {
     Estacao &e = j.est[i];
     if (i) fila += ',';
@@ -209,7 +250,9 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
     hexa(fila, e.mac, 6);
     fila += "\",\"";
     hexa(fila, e.bss, 6);
-    fila += "\"," + String(e.subB) + "," + String(e.subN) + "," + String(e.desB) + "," + String(e.rssiN ? (int)(e.rssiSoma / e.rssiN) : 0) + "]";
+    fila += "\"," + String(e.subB) + "," + String(e.subN) + "," + String(e.desB) + "," + String(e.rssiN ? (int)(e.rssiSoma / e.rssiN) : 0);
+    if (e.subC || e.desC || e.acks || e.ar) fila += "," + String(e.subC) + "," + String(e.desC) + "," + String(e.acks) + "," + String(e.ar);
+    fila += "]";
   }
   fila += "]}";
   enviar();
@@ -277,8 +320,10 @@ static void escutar(Modo m, int canal, int lado) {
   esp_wifi_set_country(&pais);
   esp_wifi_set_ps(WIFI_PS_NONE);
   wifi_promiscuous_filter_t f = {};
-  f.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
+  f.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA | WIFI_PROMIS_FILTER_MASK_CTRL | WIFI_PROMIS_FILTER_MASK_MISC;
   esp_wifi_set_promiscuous_filter(&f);
+  f.filter_mask = WIFI_PROMIS_CTRL_FILTER_MASK_BA | WIFI_PROMIS_CTRL_FILTER_MASK_RTS | WIFI_PROMIS_CTRL_FILTER_MASK_ACK;
+  esp_wifi_set_promiscuous_ctrl_filter(&f);
   esp_wifi_set_promiscuous_rx_cb(aoReceber);
   esp_err_t r = esp_wifi_set_promiscuous(true);
   if (r != ESP_OK) { aviso("err", String("Escuta falhou: ") + esp_err_to_name(r)); return; }

@@ -20,7 +20,7 @@ Pelo terminal: `pio run -t upload`.
 
 O `platformio.ini` usa a plataforma [pioarduino](https://github.com/pioarduino/platform-espressif32), porque a oficial parou no Arduino 2.x e o firmware usa o 3.3.0. A versão está fixada.
 
-Quem usa um firmware anterior ao 1.3 deve gravar o novo: a busca em Rede fica mais completa e Presença passa a revezar canais sem perder envios curtos. Sem ele, use Presença em um canal só.
+Quem usa um firmware anterior ao 1.4 deve gravar o novo. Sem ele, a placa pode não perceber o vídeo de alguns aparelhos, como celulares, e perde envios curtos ao revezar canais.
 
 ### Luzes da placa
 
@@ -39,7 +39,7 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 
 ## 4. Ensaiar em casa
 
-Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu ali para escolher o canal.
+Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu ali para escolher o canal. Depois, com o vídeo ao vivo aberto, toque na câmera e em **A placa ouve ele?**. Se a resposta for não, os testes não vão funcionar com ela. Marque também **É a minha câmera de teste**.
 
 **Câmera que só transmite ao ver alguém**
 
@@ -63,7 +63,9 @@ A câmera pode ser de qualquer marca, então só o comportamento repetido leva a
 
 Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Um serviço de vídeo na rede é pista, nunca conclusão.
 
-Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem perder envios curtos, a placa precisa do firmware 1.3. Com um firmware anterior, o revezamento passeia pelos 13 canais e perde quase todo envio de 1 segundo ou menos. Nesse caso o app avisa que a cobertura foi parcial.
+A placa tem uma antena e não lê os dados de aparelhos que transmitem com duas. O roteador confirma esses pacotes em quadros curtos que ela consegue ler, então o app conta as confirmações e estima 1.400 bytes por pacote.
+
+Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem perder envios curtos, a placa precisa do firmware 1.3 ou mais novo. Com um firmware anterior, o revezamento passeia pelos 13 canais e perde quase todo envio de 1 segundo ou menos. Nesse caso o app avisa que a cobertura foi parcial.
 
 ## O que ele não vê
 
@@ -74,7 +76,7 @@ Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem 
 | Só transmite ao ver alguém | Teste de presença |
 | Só manda um aviso pequeno quando vê alguém | Presença em um canal só. Chega no máximo a suspeito |
 | Vídeo em ritmo constante | Os testes podem falhar. Use Rede e Olhar |
-| Wi-Fi 6 ou transmissão com várias antenas | A placa pode não conseguir medir |
+| Wi-Fi 6 ou transmissão com várias antenas | O firmware 1.4 conta os pacotes pelas confirmações do roteador. Ainda não testado com aparelhos reais |
 
 Nenhum resultado prova que um lugar não tem câmera. A taxa de acerto em casas reais ainda não foi medida.
 

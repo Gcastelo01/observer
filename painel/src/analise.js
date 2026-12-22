@@ -203,6 +203,7 @@ const Analise = (() => {
 
   // Refaz a conta de um teste só com o registro bruto. O app usa este mesmo caminho, então o arquivo exportado dá sempre o mesmo resultado.
   const cheio = (pares, n) => { const b = Array(n).fill(0); for (const [i, v] of pares) b[i] = v; return b; };
+  const VIDEO_MIN = 1000;   // bytes por segundo, em média: bem menos que qualquer vídeo
   function refazer(g) {
     const id = x => x.mac ?? x.aparelho, motivos = [];
     if (g.tipo === 'presenca' || g.tipo === 'presControle') {
@@ -221,8 +222,10 @@ const Analise = (() => {
     const taxas = b => { const x = ex.taxa(b); let v = x.find(k => k != null) || 0; return x.map(k => v = k ?? v); };
     const l = g.alvos.map(d => { const b = taxas(cheio(d.bytes, fracao.length)); return { mac: id(d), b, t: testar(b, g.sequencia) }; }).filter(x => x.t.suficiente);
     const aparelhos = l.map(({ mac, b, t }) => ({ mac, ch: g.canal, v: veredito(t, l.length), p: t.p, razao: t.razao, atraso: t.atraso, serie: b.map(Math.round) })).sort((a, b) => a.p - b.p || b.razao - a.razao);
+    // Sem volume de vídeo, não dá para dizer que não reagiu.
+    for (const a of aparelhos) if (a.v === 'nao' && a.serie.reduce((x, y) => x + y, 0) / a.serie.length < VIDEO_MIN) a.v = 'pouco';
     if (!aparelhos.length) motivos.push('nenhum aparelho transmitiu o bastante');
-    return { valido: true, motivos, aparelhos, total: aparelhos.length };
+    return { valido: true, motivos, aparelhos, total: aparelhos.length, medidos: aparelhos.filter(a => a.v !== 'pouco').length };
   }
 
   // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
@@ -231,7 +234,7 @@ const Analise = (() => {
   const nivel = (pontos, forte) => forte ? 'forte' : pontos >= 30 ? 'suspeito' : pontos >= 15 ? 'repetir' : 'nada';
   const fixos = l => l.filter(x => x.a?.pa).map(x => x.a.pa);
   // Controle em dúvida não é controle limpo: precisa de mais resultados limpos que duvidosos.
-  const juizo = vs => !vs.length ? 'ausente' : vs.includes('reagiu') ? 'reagiu' : vs.filter(v => v === 'talvez').length >= vs.filter(v => v === 'nao').length ? 'duvida' : 'limpo';
+  const juizo = vs => !vs.length ? 'ausente' : vs.includes('reagiu') ? 'reagiu' : vs.filter(v => v === 'talvez').length >= vs.filter(v => v === 'nao' || v === 'pouco').length ? 'duvida' : 'limpo';
   const QUEDA_MIN = Math.log(1.1);
 
   // Com canal, julga só o que foi medido nele. Sem canal, vale o canal com o indício mais alto.
@@ -250,7 +253,7 @@ const Analise = (() => {
       const alvos = new Set(de('luz').flatMap(x => x.t.aparelhos.map(a => a.mac))).size;
       // O controle é lido com rigor maior que o teste: um valor baixo sozinho já deixa dúvida.
       r.controle = juizo(com(de('controle')).map(x => x.a.v === 'nao' && x.a.p < .05 && x.a.razao > 1.05 ? 'talvez' : x.a.v));
-      r.luz = luz.length;
+      r.luz = luz.length; r.luzMedida = luz.filter(x => x.a.v !== 'pouco').length;
       if (r.controle !== 'reagiu') {
         r.reagiu = luz.filter(x => x.a.v === 'reagiu').length; r.talvez = luz.filter(x => x.a.v === 'talvez').length;
         const razao = Math.exp(media(luz.map(x => Math.log(x.a.razao))));
