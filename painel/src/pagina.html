@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Observer</title>
+<style>
+:root{color-scheme:dark;--fundo:#060a14;--sup:#101a2c;--sup2:#1a2740;--linha:#26354f;--eixo:#435778;--tinta:#e8eefb;--tinta2:#a3b3d0;
+--foco:#5fd4f4;--foco-t:#04202c;--ouro:#c8a552;--corte:12px;--azul:#338ced;--laranja:#e76624;--bom:#0aac23;--aviso:#fbb315;--serio:#f18a59;--critico:#dc3c3d;--r:10px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(90% 60% at 60% -10%,#12264a 0,transparent 70%),var(--fundo);color:var(--tinta);font:16px/1.5 Roboto,"Segoe UI",system-ui,sans-serif;display:grid;grid-template:auto 1fr/216px minmax(0,1fr);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.01em}
+h2{font-size:17px;font-weight:600}
+.sec{color:var(--tinta2)}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-family:"Roboto Mono",Consolas,monospace;font-size:13px}
+header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--linha)}
+header strong{font-size:17px;margin-right:auto}
+.bt{min-height:44px;padding:0 18px;border:1px solid var(--eixo);border-radius:var(--r);background:var(--sup2);white-space:nowrap}
+.bt:hover{border-color:var(--tinta2)}
+.bt.p{background:var(--foco);border-color:var(--foco);color:var(--foco-t);font-weight:600}
+.bt.perigo{border-color:var(--critico)}
+.bt:disabled{opacity:.45;cursor:default}
+select,input[type=text],input[type=password],textarea{min-height:44px;padding:8px 12px;border:1px solid var(--eixo);border-radius:var(--r);background:var(--sup);max-width:100%}
+.estado{display:flex;align-items:center;gap:8px;color:var(--tinta2);font-size:14px}
+.ponto{width:10px;height:10px;border-radius:50%;background:var(--eixo);flex:none}
+.ponto.on{background:var(--bom)}.ponto.demo{background:var(--aviso)}
+nav{border-right:1px solid var(--linha);padding:14px 10px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+nav button{display:grid;grid-template-columns:28px 1fr;align-items:center;text-align:left;gap:8px;min-height:56px;padding:8px 10px;border:0;border-radius:var(--r);background:none;color:var(--tinta2)}
+nav button b{display:block;color:var(--tinta);font-weight:500;line-height:1.25}
+nav button small{display:block;font-size:12.5px;line-height:1.3}
+nav button i{font-style:normal;font-size:20px;text-align:center}
+nav button[aria-current=page]{background:var(--sup2)}
+nav button[aria-current=page] i{color:var(--foco)}
+main{overflow:auto;padding:22px 26px 48px}
+main>section{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.topo{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.topo>div:first-child{flex:1 1 420px}
+.topo p{max-width:68ch;color:var(--tinta2);margin-top:4px}
+.acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cx{background:var(--sup);border-radius:var(--r);padding:16px 18px}
+.duas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+.nota{border-left:3px solid var(--aviso);padding:8px 14px;background:var(--sup);border-radius:0 var(--r) var(--r) 0}
+.nota.erro{border-color:var(--critico)}
+.stats{display:flex;gap:32px;flex-wrap:wrap}
+.stats div b{display:block;font-size:28px;font-weight:600;line-height:1.15}
+.stats div span{color:var(--tinta2);font-size:14px}
+.tab{overflow-x:auto;background:var(--sup);border-radius:var(--r)}
+.lin,.cab{display:grid;grid-template-columns:minmax(180px,2.2fr) 92px 132px 112px 122px;gap:14px;align-items:center;padding:10px 16px;min-width:730px}
+.cab{color:var(--tinta2);font-size:13px;border-bottom:1px solid var(--linha)}
+.lin{width:100%;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left}
+.lin:hover{background:var(--sup2)}
+.lin:last-child{border-bottom:0}
+.lin .nome{font-weight:500;overflow-wrap:anywhere}
+.lin .sub{color:var(--tinta2);font-size:13px;display:block;overflow-wrap:anywhere}
+.chips{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:3px;font-size:13px;color:var(--tinta2)}
+.selo{display:inline-flex;align-items:center;gap:7px;font-size:14px}
+.selo::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--eixo);flex:none}
+.selo.forte::before{background:var(--critico);border-radius:50%}
+.selo.suspeito::before{background:var(--aviso);transform:rotate(45deg)}
+.selo.ok::before{background:var(--bom)}
+.barra{height:6px;border-radius:3px;background:var(--sup2);overflow:hidden;margin-top:5px}
+.barra i{display:block;height:100%;background:var(--azul);border-radius:3px}
+.vazio{padding:28px 18px;color:var(--tinta2)}
+svg{display:block;width:100%}
+.graf{position:relative}
+.dica{position:absolute;top:0;pointer-events:none;background:var(--sup2);border:1px solid var(--eixo);border-radius:6px;padding:4px 8px;font-size:13px;white-space:nowrap}
+.leg{display:flex;gap:18px;font-size:13px;color:var(--tinta2);flex-wrap:wrap}
+.leg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:0}
+.res{display:grid;gap:10px;padding:14px 0;border-top:1px solid var(--linha)}
+.res:first-child{border-top:0;padding-top:0}
+.res header{display:flex;padding:0;border:0;flex-wrap:wrap}
+.res header b{margin-right:auto;font-weight:500;overflow-wrap:anywhere}
+.gigante{font-size:88px;line-height:1;font-weight:600;letter-spacing:-.03em}
+.tend{font-size:22px;font-weight:600}
+.check{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--linha);align-items:flex-start;min-height:44px}
+.check:first-of-type{border-top:0}
+.check input{width:22px;height:22px;margin:1px 0 0;accent-color:var(--foco);flex:none}
+label.campo{display:grid;gap:5px;font-size:14px;color:var(--tinta2);flex:1 1 220px}
+label.campo input,label.campo select{color:var(--tinta);font-size:16px;width:100%}
+#estimulo{position:fixed;inset:0;z-index:9;background:#808080}
+#estimulo canvas{position:absolute;inset:0;width:100%;height:100%}
+#estimulo .info{position:absolute;left:16px;bottom:16px;background:#000c;color:#ddd;padding:8px 14px;border-radius:8px;font-size:15px;display:flex;gap:14px;align-items:center}
+#estimulo .info button{background:none;border:1px solid #777;border-radius:8px;min-height:44px;padding:0 14px}
+dialog{background:var(--sup);color:var(--tinta);border:1px solid var(--eixo);border-radius:14px;max-width:520px;padding:22px}
+dialog::backdrop{background:#000a}
+@media(max-width:860px){body{grid-template:auto auto 1fr/minmax(0,1fr)}nav{grid-column:1;flex-direction:row;border-right:0;border-bottom:1px solid var(--linha);padding:6px 10px}nav button{min-width:118px;min-height:48px}nav button small{display:none}main{padding:16px}header{flex-wrap:wrap;padding:8px 16px}.gigante{font-size:68px}}
+/* Tema: placas chanfradas com friso dourado e energia psiônica azul. */
+.cx,.tab,.nota,dialog{border-radius:0;clip-path:polygon(var(--corte) 0,100% 0,100% calc(100% - var(--corte)),calc(100% - var(--corte)) 100%,0 100%,0 var(--corte))}
+.cx,.tab{background:linear-gradient(90deg,var(--ouro),transparent 45%) 0 0/100% 1px no-repeat,var(--sup)}
+.bt{border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+.bt:focus-visible{outline:0;box-shadow:inset 0 0 0 3px var(--tinta)}
+nav button{border-radius:0;border-left:2px solid transparent}
+nav button[aria-current=page]{border-left-color:var(--ouro);background:linear-gradient(90deg,var(--sup2),transparent)}
+select,input[type=text],input[type=password],textarea{border-radius:2px}
+h1{color:#f0dba6}
+header>strong{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:.04em;color:#f0dba6}
+.obs{width:44px;height:44px;flex:none;overflow:visible}
+.obs .olho{fill:var(--eixo);transition:fill .4s}
+.obs .iris{transform-box:fill-box;transform-origin:center}
+body.on .obs .olho{fill:var(--foco)}
+body.demo .obs .olho{fill:var(--aviso)}
+body.scan .obs .iris{animation:varre 2.6s ease-in-out infinite}
+body.scan .obs .corpo{animation:flutua 3.4s ease-in-out infinite}
+@keyframes varre{0%,100%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
+@keyframes flutua{0%,100%{transform:translateY(1.5px)}50%{transform:translateY(-1.5px)}}
+.vazio{display:grid;justify-items:center;gap:12px;text-align:center;padding:36px 18px}
+.vazio .obs{width:132px;height:132px}
+@media(prefers-reduced-motion:reduce){.obs *{animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="observer" viewBox="0 0 96 96">
+  <g class="corpo"><path d="M48 6 57 27 48 33 39 27Z" fill="#e2c477"/><path d="M8 44 30 30 37 38 31 50 14 57Z" fill="#c8a552"/><path d="M88 44 66 30 59 38 65 50 82 57Z" fill="#a98638"/>
+  <path d="M34 62 48 90 62 62 48 70Z" fill="#8f7130"/><path d="M14 57 31 50 36 60 26 74Z" fill="#7d622a"/><path d="M82 57 65 50 60 60 70 74Z" fill="#6b5323"/>
+  <path d="M48 27 66 38 66 56 48 67 30 56 30 38Z" fill="#16233c" stroke="#e2c477" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M33 47Q48 32 63 47 48 62 33 47Z" fill="#050912"/><g class="iris"><circle class="olho" cx="48" cy="47" r="6.5"/><circle cx="50" cy="45" r="1.8" fill="#fff" opacity=".85"/></g></g></symbol></svg>
+<header>
+  <strong><svg class="obs" id="emblema" aria-hidden="true"></svg>Observer</strong>
+  <label class="estado">Cômodo <select id="comodo" aria-label="Cômodo atual"></select></label>
+  <span class="estado" role="status"><i class="ponto" id="luz"></i><span id="ligacao">Placa desconectada</span></span>
+  <button class="bt" id="btDemo">Demonstração</button>
+  <button class="bt p" id="btConectar">Conectar placa</button>
+</header>
+<nav id="menu" aria-label="Etapas"></nav>
+<main>
+  <div id="alerta" class="nota erro" hidden style="max-width:1180px;margin:0 auto 16px"></div>
+
+  <section data-tela="escutar">
+    <div class="topo"><div><h1>Escutar</h1><p>Deixe rodar por uns 2 minutos em cada cômodo. Câmeras costumam enviar muito e receber pouco. Toque em um aparelho para ver mais opções.</p></div>
+      <div class="acoes"><button class="bt p" id="btVarrer">Começar a escutar</button></div></div>
+    <div class="stats num" id="stats"></div>
+    <div id="apsSuspeitos"></div>
+    <div class="tab"><div class="cab"><span>Aparelho</span><span>Enviando</span><span>Último minuto</span><span>Sinal</span><span>Avaliação</span></div><div id="lista"></div></div>
+    <p class="sec">Só aparece aqui o que transmite por Wi-Fi de 2,4 GHz. Câmera em 5 GHz, com cartão SD ou com fio não aparece nesta lista.</p>
+  </section>
+
+  <section data-tela="provocar" hidden>
+    <div class="topo"><div><h1>Provocar</h1><p>Apague as luzes, feche as cortinas e aponte a tela para o cômodo, com o brilho no máximo. A tela vai piscar em uma ordem sorteada, e o painel verifica quem transmite no mesmo ritmo.</p></div></div>
+    <div class="nota">A tela pisca uma vez por segundo durante cerca de um minuto. Não use perto de quem tem epilepsia fotossensível.</div>
+    <div class="cx acoes">
+      <label class="campo">Canal a testar<select id="canal"></select></label>
+      <button class="bt p" id="btTeste">Iniciar teste de luz</button>
+      <button class="bt" id="btControle">Rodada de controle, sem luz</button>
+    </div>
+    <div class="cx" id="resultados"></div>
+  </section>
+
+  <section data-tela="localizar" hidden>
+    <div class="topo"><div><h1>Localizar</h1><p>Ande devagar com a placa na mão e pare 3 segundos em cada ponto. O sinal oscila muito, então siga a tendência e não cada número.</p></div>
+      <div class="acoes"><button class="bt" id="btSom" aria-pressed="false">Som desligado</button></div></div>
+    <div class="cx acoes"><label class="campo">Aparelho procurado<select id="alvo"></select></label><button class="bt p" id="btSeguir">Seguir sinal</button></div>
+    <div class="duas">
+      <div class="cx"><div class="gigante num" id="forca">–</div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
+      <div class="cx"><h2>Sinal nos últimos 40 segundos</h2><div id="grafSinal"></div></div>
+    </div>
+    <div class="cx"><h2>Achou um objeto suspeito?</h2><p class="sec" style="margin:4px 0 12px;max-width:68ch">Cubra o objeto com um pano grosso e repita o teste de luz só para este aparelho. Se ele reagia e parou de reagir, o objeto coberto provavelmente é a câmera.</p>
+      <button class="bt" id="btCoberto">Testar com o objeto coberto</button></div>
+  </section>
+
+  <section data-tela="rede" hidden>
+    <div class="topo"><div><h1>Rede do apartamento</h1><p>A placa entra no Wi-Fi e procura aparelhos que oferecem vídeo. Isso também acha câmeras em 5 GHz ou no cabo, se estiverem nessa mesma rede.</p></div></div>
+    <form class="cx acoes" id="formRede">
+      <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
+      <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>
+      <button class="bt p" id="btRede">Procurar câmeras</button>
+    </form>
+    <p class="sec">A senha vai para a placa pelo cabo e não fica gravada. A placa só entra em redes de 2,4 GHz. Nenhuma senha é testada nos aparelhos encontrados.</p>
+    <div id="lanEstado"></div>
+    <div class="tab" id="lanLista"></div>
+  </section>
+
+  <section data-tela="olhar" hidden>
+    <div class="topo"><div><h1>Olhar</h1><p>Esta é a única etapa que acha câmera com cartão SD ou desligada. Faça em todos os cômodos, mesmo que o Wi-Fi não tenha mostrado nada.</p></div></div>
+    <div class="duas">
+      <div class="cx" id="checks"></div>
+      <div class="cx" id="tofCaixa"></div>
+    </div>
+  </section>
+
+  <section data-tela="relatorio" hidden>
+    <div class="topo"><div><h1>Relatório</h1><p>O resumo mostra o que foi e o que não foi testado. Ausência de achados não garante que não existe câmera.</p></div>
+      <div class="acoes"><button class="bt p" id="btExportar">Exportar relatório</button><button class="bt perigo" id="btZerar">Apagar tudo</button></div></div>
+    <div id="relatorio" style="display:grid;gap:14px"></div>
+    <div class="cx"><h2>Se encontrar uma câmera</h2><p class="sec" style="margin-top:4px;max-width:72ch">Não desmonte nem desligue. Fotografe o objeto e o lugar, saia do cômodo e fale com o Airbnb pelo aplicativo. Se houver suspeita de gravação íntima, procure a polícia e preserve o equipamento como está.</p></div>
+  </section>
+</main>
+<div id="estimulo" hidden><canvas></canvas><div class="info"><span id="estInfo" class="num"></span><button id="btParar">Cancelar</button></div></div>
+<dialog id="ficha"></dialog>
+<script id="fab" type="text/plain">/*FABRICANTES*/</script>
+<script>
+/*ANALISE*/
+/*PAINEL*/
+</script>
+</body>
+</html>

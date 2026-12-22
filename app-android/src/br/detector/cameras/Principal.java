@@ -1,0 +1,173 @@
+package br.detector.cameras;
+
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.hardware.usb.*;
+import android.os.Bundle;
+import android.util.Base64;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Mostra o painel (assets/painel.html) e faz a ponte entre ele e a placa no cabo USB. */
+public class Principal extends Activity {
+    static Principal atual;
+    private static final int ESPRESSIF = 0x303A;
+    private static final int FLAG_MUTABLE = 1 << 25;
+
+    private WebView web;
+    private UsbManager usb;
+    private boolean pronto, esperandoPermissao;
+    private final ExecutorService escrita = Executors.newSingleThreadExecutor();
+    private volatile UsbDeviceConnection conexao;
+    private volatile UsbEndpoint saida;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        atual = this;
+        usb = (UsbManager) getSystemService(Context.USB_SERVICE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.rgb(6, 10, 20));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        web.setWebChromeClient(new WebChromeClient());
+        // O painel nunca navega para fora do próprio arquivo.
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return true; }
+        });
+        web.addJavascriptInterface(new Ponte(), "Android");
+        setContentView(web);
+        web.loadUrl("file:///android_asset/painel.html");
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction()) && pronto) conectar(false);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (esperandoPermissao) aposPermissao();
+    }
+
+    @Override protected void onDestroy() {
+        if (atual == this) atual = null;
+        fechar();
+        escrita.shutdown();
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private void js(final String codigo) {
+        runOnUiThread(new Runnable() { public void run() { if (!isDestroyed()) web.evaluateJavascript(codigo, null); } });
+    }
+
+    private void estado(String s, String msg) { js("usbEstado('" + s + "','" + msg + "')"); }
+
+    private UsbDevice procurar() {
+        for (UsbDevice d : usb.getDeviceList().values()) if (d.getVendorId() == ESPRESSIF) return d;
+        return null;
+    }
+
+    private void conectar(boolean avisar) {
+        if (conexao != null) return;
+        UsbDevice d = procurar();
+        if (d == null) {
+            if (avisar) estado("off", "Nenhuma placa no cabo. Confira o encaixe e se o cabo transmite dados.");
+            return;
+        }
+        if (usb.hasPermission(d)) { abrir(d); return; }
+        esperandoPermissao = true;
+        Intent i = new Intent(this, Permissao.class);
+        usb.requestPermission(d, PendingIntent.getBroadcast(this, 0, i, FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+    }
+
+    void aposPermissao() {
+        UsbDevice d = procurar();
+        if (d != null && usb.hasPermission(d)) { esperandoPermissao = false; if (conexao == null) abrir(d); }
+    }
+
+    private void abrir(UsbDevice d) {
+        UsbInterface dados = null;
+        for (int i = 0; i < d.getInterfaceCount(); i++)
+            if (d.getInterface(i).getInterfaceClass() == UsbConstants.USB_CLASS_CDC_DATA) { dados = d.getInterface(i); break; }
+        UsbEndpoint entra = null, sai = null;
+        if (dados != null) for (int i = 0; i < dados.getEndpointCount(); i++) {
+            UsbEndpoint e = dados.getEndpoint(i);
+            if (e.getType() != UsbConstants.USB_ENDPOINT_XFER_BULK) continue;
+            if (e.getDirection() == UsbConstants.USB_DIR_IN) entra = e; else sai = e;
+        }
+        if (entra == null || sai == null) { estado("off", "A placa foi achada, mas sem porta de dados. Grave o firmware do detector."); return; }
+        final UsbDeviceConnection c = usb.openDevice(d);
+        if (c == null || !c.claimInterface(dados, true)) {
+            if (c != null) c.close();
+            estado("off", "Outro aplicativo está usando a placa. Feche-o e tente de novo.");
+            return;
+        }
+        saida = sai;
+        conexao = c;
+        estado("on", "");
+        final UsbEndpoint leitura = entra;
+        new Thread("leitura-usb") {
+            @Override public void run() {
+                byte[] b = new byte[4096];
+                int falhas = 0;
+                while (conexao == c) {
+                    long t = System.nanoTime();
+                    int n = c.bulkTransfer(leitura, b, b.length, 0);
+                    if (n > 0) { falhas = 0; js("usbDados('" + Base64.encodeToString(b, 0, n, Base64.NO_WRAP) + "')"); }
+                    // Erro imediato e repetido significa cabo solto.
+                    else if (n < 0 && System.nanoTime() - t < 50000000L && ++falhas > 5) break;
+                }
+                if (conexao == c) { conexao = null; c.close(); estado("off", ""); }
+            }
+        }.start();
+    }
+
+    private void fechar() {
+        UsbDeviceConnection c = conexao;
+        conexao = null;
+        if (c != null) c.close();
+    }
+
+    /** Funções que o painel pode chamar. */
+    private class Ponte {
+        @JavascriptInterface public void pronto() {
+            runOnUiThread(new Runnable() { public void run() { pronto = true; Principal.this.conectar(false); } });
+        }
+        @JavascriptInterface public void conectar() {
+            runOnUiThread(new Runnable() { public void run() { Principal.this.conectar(true); } });
+        }
+        @JavascriptInterface public void enviar(final String t) {
+            escrita.execute(new Runnable() { public void run() {
+                UsbDeviceConnection c = conexao;
+                if (c == null) return;
+                byte[] b = t.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                c.bulkTransfer(saida, b, b.length, 1000);
+            } });
+        }
+        @JavascriptInterface public void brilho(final boolean maximo) {
+            runOnUiThread(new Runnable() { public void run() {
+                WindowManager.LayoutParams p = getWindow().getAttributes();
+                p.screenBrightness = maximo ? 1f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                getWindow().setAttributes(p);
+                web.setSystemUiVisibility(maximo ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : 0);
+            } });
+        }
+        @JavascriptInterface public void compartilhar(final String texto) {
+            runOnUiThread(new Runnable() { public void run() {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Relatório do Observer").putExtra(Intent.EXTRA_TEXT, texto);
+                startActivity(Intent.createChooser(i, "Exportar relatório"));
+            } });
+        }
+    }
+}
