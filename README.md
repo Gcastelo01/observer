@@ -80,6 +80,20 @@ Fica em **Avançado**. Serve para carregador, relógio ou luminária que não de
 
 Em casas simuladas, com o firmware 1.6, ele confirmou cerca de 70% das câmeras quietas e 90% das lâmpadas. Em 3 a 4% dos testes confirmou um aparelho errado. São números de uma simulação com taxas supostas, não de casas reais. Não ver Wi-Fi nunca quer dizer limpo.
 
+## Testar um aparelho só
+
+No **Radar** ou em **Localizar**, escolha o aparelho e toque em **Testar este**. A placa fica no canal dele, o tráfego dele aparece na tela durante o teste, e o resultado fala só dele. Os outros aparelhos servem de comparação: se vários mudarem juntos, o app não culpa o escolhido.
+
+Olhar só um deixa o teste mais sensível, porque não é preciso descontar a chance de coincidência entre dezenas de aparelhos. Em simulação de Presença com 13 aparelhos no canal, uma câmera por evento passou de 42% para cerca de 95% de acerto por teste, com alarme falso perto de 1%. São tráfegos inventados, não casas reais. Se um teste geral apontou alguém, o teste só dele começa a contagem do zero.
+
+"Não reagiu" não quer dizer que não é câmera. Aparelho ouvido só por Bluetooth não passa por esses testes, porque eles medem Wi-Fi.
+
+## Ping, para localizar mais rápido
+
+Aparelho quieto dá poucas leituras de sinal. Em **Localizar**, com o tablet no mesmo Wi-Fi que ele, **Usar ping** faz o tablet chamar o aparelho até 10 vezes por segundo, e a placa mede a força das respostas. A tela mostra quantas leituras por segundo chegam; o firmware entrega no máximo 5. Se a busca em **Rede** já ligou o IP ao endereço físico, o app chama só ele. Senão, chama os aparelhos da rede que podem ser ele, no máximo 100 vezes por segundo no total. **Comparar todos** também usa o ping quando a busca já foi feita.
+
+O tempo de resposta não mede distância. O ping não alcança aparelho de outra rede, nem funciona se o roteador isola os hóspedes. Nos testes e no radar ele fica desligado, e o tráfego que ele cria não conta como transmissão.
+
 ## Vistoria rápida
 
 Fica em **Avançado** e leva uns 5 minutos por cômodo. A placa ouve 3 pontos enquanto você procura.

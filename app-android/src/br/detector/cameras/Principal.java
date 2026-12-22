@@ -88,6 +88,7 @@ public class Principal extends Activity {
 
     @Override protected void onPause() {
         super.onPause();
+        pingar("");
         ble.desligar();
     }
 
@@ -215,12 +216,38 @@ public class Principal extends Activity {
                     cm.bindProcessToNetwork(n);
                     try { t.acquire(); r.run(); }
                     catch (RuntimeException e) { daRede("{\"e\":\"lan\",\"k\":\"fail\",\"c\":0,\"fonte\":\"tablet\"}"); }
-                    finally { if (t.isHeld()) t.release(); cm.bindProcessToNetwork(null); rede = null; }
+                    finally { if (t.isHeld()) t.release(); rede = null; soltarRede(cm); }
                 }
             }.start();
             return;
         }
         daRede("{\"e\":\"lan\",\"k\":\"fail\",\"c\":0,\"fonte\":\"tablet\"}");
+    }
+
+    // ---------------------------------------------------------------- ping no aparelho procurado
+    private volatile Ping ping;
+    private void soltarRede(ConnectivityManager cm) { if (rede == null && ping == null) cm.bindProcessToNetwork(null); }
+
+    /** Lista vazia para. Só passa endereço da própria rede local. */
+    private void pingar(String lista) {
+        if (ping != null) { ping.parar = true; ping = null; }
+        final ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (lista.isEmpty()) { soltarRede(cm); return; }
+        for (Network n : cm.getAllNetworks()) {
+            NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            LinkProperties l = cm.getLinkProperties(n);
+            if (c == null || l == null || c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
+            StringBuilder daqui = new StringBuilder();
+            for (LinkAddress a : l.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address)
+                for (String x : lista.split(",")) if (x.matches("\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?") && Ping.mesmaRede(x.split(":")[0], Rede.numero(a.getAddress().getAddress()), a.getPrefixLength())) daqui.append(daqui.length() > 0 ? "," : "").append(x);
+            if (daqui.length() == 0) continue;
+            cm.bindProcessToNetwork(n);
+            final Ping p = ping = new Ping(daqui.toString(), new Ping.Saida() { @Override public void diz(int r, int q, int v) { js("pingDados(" + r + "," + q + "," + v + ")"); } });
+            new Thread(p, "ping").start();
+            return;
+        }
+        soltarRede(cm);
+        js("pingDados(-1,0,0)");
     }
 
     private void fechar() {
@@ -247,6 +274,9 @@ public class Principal extends Activity {
         }
         @JavascriptInterface public void buscarRede() {
             runOnUiThread(new Runnable() { public void run() { Principal.this.buscarRede(); } });
+        }
+        @JavascriptInterface public void pingar(final String lista) {
+            runOnUiThread(new Runnable() { public void run() { Principal.this.pingar(lista); } });
         }
         @JavascriptInterface public void bluetooth() {
             runOnUiThread(new Runnable() { public void run() {

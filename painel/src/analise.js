@@ -162,6 +162,22 @@ const Analise = (() => {
     return iguais / (AGENDAS + 1);
   }
 
+  // Com um alvo escolhido antes do teste, dá para olhar o volume inteiro, e não só os disparos: em cada atraso e largura,
+  // soma o que ele enviou depois das entradas. O maior valor é comparado com o maior das outras agendas.
+  function pVolume(tx, plano) {
+    const x = tx.map(v => v == null ? null : Math.log(1 + v / 400)), bons = x.filter(v => v != null), m = bons.reduce((a, b) => a + b, 0) / Math.max(1, bons.length);
+    const N = plano.fim + ATRASO_ENTRADA + 26, ac = new Float64Array(N + 1);
+    for (let i = 0; i < N; i++) ac[i + 1] = ac[i] + (x[i] == null ? 0 : x[i] - m);
+    const nota = es => {
+      let melhor = -Infinity;
+      for (const L of LARGURAS) for (let a = 0; a <= ATRASO_ENTRADA; a++) { let s = 0; for (let i = 0; i < ENTRADAS; i++) s += ac[es[i] + a + L] - ac[es[i] + a]; s /= Math.sqrt(L); if (s > melhor) melhor = s; }
+      return melhor;
+    }, alvo = nota(plano.entradas);
+    let iguais = 1;
+    for (const e of agendas(plano.espera)) if (nota(e) >= alvo - 1e-9) iguais++;
+    return iguais / (AGENDAS + 1);
+  }
+
   // ouvido: fração de cada segundo em que a placa ouviu o canal. Vale se quase todo trecho de 25 s teve escuta bastante.
   function escutaValida(ouvido, fixo) {
     let bons = 0, n = 0;
@@ -201,6 +217,17 @@ const Analise = (() => {
     return { aparelhos: r, total, ouvidos, canais, completos, lacuna: Math.max(0, ...canais.map(c => lacunas ? lacuna(lacunas.get(c)) : 0)), semEscuta };
   }
 
+  // Teste de um aparelho só, escolhido antes de começar. Sem dezenas de comparações, o limite não precisa ser dividido.
+  // Os outros do canal servem de comparação: se vários mudaram juntos, foi a rede ou o rádio, e não ele.
+  const mexeu = a => a.p < .02 || (a.pa > 0 && a.pa < .02);
+  function soAlvo(a, outros, minimo) {
+    const juntos = outros.filter(mexeu).length;
+    a.v = a.p < .01 && minimo ? 'reagiu' : a.p < .08 && minimo ? 'talvez' : 'nao';
+    if (a.v !== 'nao' && juntos > 1 && juntos >= outros.length * .2) { a.v = 'talvez'; a.p = Math.max(a.p, .05); a.juntos = juntos; }
+    delete a.aviso;
+    return a;
+  }
+
   // Refaz a conta de um teste só com o registro bruto. O app usa este mesmo caminho, então o arquivo exportado dá sempre o mesmo resultado.
   const cheio = (pares, n) => { const b = Array(n).fill(0); for (const [i, v] of pares) b[i] = v; return b; };
   const VIDEO_MIN = 1000;   // bytes por segundo, em média: bem menos que qualquer vídeo
@@ -212,6 +239,14 @@ const Analise = (() => {
       if (!j.canais.length) motivos.push('pouca escuta');
       if (j.canais.length > j.completos.length) motivos.push('envios curtos podem ter escapado');
       if (g.janelasCheias > g.janelas * .05) motivos.push('tabela da placa cheia');
+      if (g.alvo && j.canais.length) {
+        const a = j.aparelhos.find(x => x.mac === g.alvo), outros = j.aparelhos.filter(x => x !== a);
+        if (!a) return { valido: true, motivos: [...motivos, 'o aparelho escolhido não foi ouvido'], ...j, aparelhos: [{ mac: g.alvo, ch: g.canal, v: 'pouco', p: 1, n: 0, k: 0, K: ENTRADAS, atraso: 0, largura: 0, pa: 0, tx: [], disp: [] }], total: 1, ouvidos: 1, comparados: outros.length };
+        const pv = pVolume(a.tx, { espera: g.espera, entradas: g.entradas, fim: g.segundos });
+        // São duas contas sobre o mesmo dado: o valor p dobra. O aviso pequeno já está dentro da conta de volume.
+        a.volume = pv < a.p; a.p = Math.min(1, 2 * Math.min(a.p, pv)); a.pa = 0;
+        return { valido: true, motivos, ...j, aparelhos: [soAlvo(a, outros, true)], total: 1, ouvidos: 1, comparados: outros.length };
+      }
       return { valido: j.canais.length > 0, motivos, ...j };
     }
     const { fracao } = g.ouvido[0], bin = g.passo * 1000, ex = exposicao(fracao.map(v => v * bin), g.sequencia, bin);
@@ -222,6 +257,12 @@ const Analise = (() => {
     const taxas = b => { const x = ex.taxa(b); let v = x.find(k => k != null) || 0; return x.map(k => v = k ?? v); };
     const l = g.alvos.map(d => { const b = taxas(cheio(d.bytes, fracao.length)); return { mac: id(d), b, t: testar(b, g.sequencia) }; }).filter(x => x.t.suficiente);
     const aparelhos = l.map(({ mac, b, t }) => ({ mac, ch: g.canal, v: veredito(t, l.length), p: t.p, razao: t.razao, atraso: t.atraso, serie: b.map(Math.round) })).sort((a, b) => a.p - b.p || b.razao - a.razao);
+    if (g.alvo) {
+      const a = aparelhos.find(x => x.mac === g.alvo) || { mac: g.alvo, ch: g.canal, v: 'pouco', p: 1, razao: 1, atraso: 0, serie: [] }, outros = aparelhos.filter(x => x !== a);
+      if (a.serie.length) { soAlvo(a, outros, a.razao > 1.05); if (a.v === 'nao' && a.serie.reduce((x, y) => x + y, 0) / a.serie.length < VIDEO_MIN) a.v = 'pouco'; }
+      if (a.v === 'pouco') motivos.push('o aparelho escolhido quase não transmitiu');
+      return { valido: true, motivos, aparelhos: [a], total: 1, medidos: a.v === 'pouco' ? 0 : 1, comparados: outros.length };
+    }
     // Sem volume de vídeo, não dá para dizer que não reagiu.
     for (const a of aparelhos) if (a.v === 'nao' && a.serie.reduce((x, y) => x + y, 0) / a.serie.length < VIDEO_MIN) a.v = 'pouco';
     if (!aparelhos.length) motivos.push('nenhum aparelho transmitiu o bastante');
@@ -281,7 +322,18 @@ const Analise = (() => {
   const QUEDA_MIN = Math.log(1.1);
 
   // Com canal, julga só o que foi medido nele. Sem canal, vale o canal com o indício mais alto.
+  // Teste geral e teste só dele são contas separadas, porque o limite é outro. Se o geral apontou alguém e depois ele foi
+  // testado sozinho, só os dados novos entram na conta do teste sozinho. O controle vale para os dois.
   function decidir(testes, mac, canal) {
+    if (testes.some(t => t.alvo)) {
+      const ctl = t => /controle|coberto/i.test(t.tipo), geral = decidirTodos(testes.filter(t => !t.alvo || t.alvo === mac && ctl(t)), mac, canal);
+      if (!testes.some(t => t.alvo === mac && !ctl(t))) return geral;
+      const so = decidirTodos(testes.filter(t => t.alvo === mac || !t.alvo && ctl(t)), mac, canal);
+      return (so.forte - geral.forte || so.pontos - geral.pontos) >= 0 ? { ...so, so: true } : geral;
+    }
+    return decidirTodos(testes, mac, canal);
+  }
+  function decidirTodos(testes, mac, canal) {
     if (canal) return decidirCanal(testes, mac, +canal);
     const chs = new Set(testes.flatMap(t => t.aparelhos.filter(a => a.mac === mac).map(a => a.ch || t.canal)).filter(Boolean));
     const v = d => d.forte * 1000 + d.pontos + (d.luz + d.nPres) / 1000;
@@ -337,7 +389,7 @@ const Analise = (() => {
     r.pontos = Math.max(r.pontos, som ? 30 : r.som === 'talvez' ? 15 : 0);
     r.porques = [
       r.bipes === 'reagiu' || r.som === 'reagiu' ? 'reage ao som, mesmo sem ninguém entrar: pode ser caixa de som, ou câmera que grava ao ouvir barulho' : r.som === 'talvez' ? 'talvez tenha reagido ao som' : '',
-      r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` + (r.bipes === 'limpo' ? ', e não com os bipes sozinhos' : '') : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
+      r.presForte ? (r.viu >= r.entradas / 2 ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` : `mandou mais dados depois das suas entradas, em ${r.nPres} testes`) + (r.bipes === 'limpo' ? ', e não com os bipes sozinhos' : '') : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
       r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` : r.pendente ? `acompanhou a luz em ${r.luz} rodadas, falta ${r.controle === 'duvida' ? 'repetir ' : ''}o controle` : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
       r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
       r.mov ? 'transmitiu mais quando você se mexeu' : '',
@@ -349,9 +401,10 @@ const Analise = (() => {
   // Uma escuta: { canais: { canal: [segundos em que foi ouvido] }, quem: { mac: { ch, s: [segundos em que falou], r: maior sinal, j: tipos de entrada, rede } } }
   const ENTROU = 2 | 4 | 8, PERTO = -55, LONGE = -75;
   // Quem se cala com o objeto desligado e volta quando ele religa. "como" diz por que o silêncio e a volta significam algo.
-  function tomada({ antes, sem, depois }) {
+  function tomada({ antes, sem, depois, alvo }) {
     const l = [];
     for (const [mac, d] of Object.entries(depois.quem)) {
+      if (alvo && mac !== alvo) continue;
       const a = antes.quem[mac], ouviu = (sem.canais[d.ch] || []).length;
       if (!ouviu || sem.quem[mac]) continue;
       // Quem falava em metade dos segundos dificilmente ficaria quieto por 15 s à toa. Quem quase não falava, sim.
@@ -392,6 +445,6 @@ const Analise = (() => {
     return l.sort((x, y) => (x.v !== 'sim') - (y.v !== 'sim') || y.r - x.r);
   }
 
-  return { BLE, juntoDe, tomada, somarTomada, faltaTomada, encostar, RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  return { pVolume, BLE, juntoDe, tomada, somarTomada, faltaTomada, encostar, RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;

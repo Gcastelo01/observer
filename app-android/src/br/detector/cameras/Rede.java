@@ -197,7 +197,7 @@ class Rede implements Runnable {
         prazos.remove(k);
         k.channel().close();
     }
-    private static boolean recusou(IOException e) { String m = String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT); return m.contains("refused") || m.contains("reset"); }
+    static boolean recusou(IOException e) { String m = String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT); return m.contains("refused") || m.contains("reset"); }
 
     // ---------------------------------------------------------------- quem se anuncia
     private static final String WSD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><e:Envelope xmlns:e=\"http://www.w3.org/2003/05/soap-envelope\" "
