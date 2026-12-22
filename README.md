@@ -57,6 +57,14 @@ Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu a
 
 Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
+**Câmera que grava ao ouvir barulho**
+
+1. Ligue o alerta de som no aplicativo da câmera, se existir.
+2. Ponha o volume do tablet no máximo, sem fone nem caixa Bluetooth. Use **Testes > Som > Ouvir** para conferir.
+3. Toque em **Iniciar**, saia e leve o celular. A tela fica parada e mostra a hora de voltar.
+
+Os sons são imitados pelo próprio app. Uma câmera que reconhece só choro ou latido de verdade pode ignorar. Reagir mostra só que o aparelho responde a barulho, como uma caixa de som com assistente. Não reagir não diz nada.
+
 ## Quem está aqui?
 
 O botão fica em **Radar** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.
@@ -69,13 +77,13 @@ A lista começa pelos disfarces mais comuns nos casos noticiados: tomadas e carr
 
 ## Como ele decide
 
-**Transmitindo sem parar** é o sinal mais claro de vídeo ao vivo. O app marca quem envia dados em pelo menos 9 de cada 10 segundos, por 2 minutos, em ritmo regular e bem mais do que recebe. Chamada de vídeo e envio de arquivo também podem fazer isso, então o passo seguinte é localizar e olhar. Envios isolados ficam só no histórico de cada aparelho, porque quase todos fazem.
+**Transmitindo sem parar** mostra um fluxo ao vivo, que pode ser vídeo ou só áudio. O app marca quem envia dados em pelo menos 9 de cada 10 segundos, por 2 minutos, em ritmo regular e bem mais do que recebe. Chamada de vídeo e envio de arquivo também podem fazer isso, então o passo seguinte é localizar e olhar. Envios isolados ficam só no histórico de cada aparelho, porque quase todos fazem.
 
 A câmera pode ser de qualquer marca, então só o comportamento repetido leva a "indício forte": transmitir quando você entra, ou acompanhar a luz. Fabricante e respostas na rede só adiantam a busca. A falta deles nunca conta como sinal de que está limpo.
 
 Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Quem reage aos bipes sem ninguém entrar pode ser caixa de som ou câmera que grava ao ouvir barulho, então vale localizar. Um serviço de vídeo na rede é pista, nunca conclusão.
 
-A placa tem uma antena e não lê os dados de aparelhos que transmitem com duas. O roteador confirma esses pacotes em quadros curtos que ela consegue ler, então o app conta as confirmações e estima 1.400 bytes por pacote.
+A placa tem uma antena e não lê os dados de aparelhos que transmitem com duas. O roteador confirma esses pacotes em quadros curtos que ela consegue ler, então o app conta as confirmações. Nesse caso a tela mostra pacotes por segundo, e não kb/s, porque o tamanho deles é desconhecido. Se a luz mudar só o tamanho dos pacotes, o teste de luz não percebe. Os dados brutos guardam bytes lidos e confirmações em séries separadas.
 
 Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem perder envios curtos, a placa precisa do firmware 1.3 ou mais novo. Com um firmware anterior, o revezamento passeia pelos 13 canais e perde quase todo envio de 1 segundo ou menos. Nesse caso o app avisa que a cobertura foi parcial.
 
@@ -87,6 +95,7 @@ Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem 
 | Cartão SD, desligada ou com fio | Só a busca visual, na aba Olhar |
 | Quieta, com Wi-Fi de 2,4 GHz ligado | "Quem está aqui?" |
 | Só transmite ao ver alguém | Teste de presença |
+| Grava ao ouvir barulho | Teste de som, se o alerta estiver ligado |
 | Só manda um aviso pequeno quando vê alguém | Presença em um canal só. Chega no máximo a suspeito |
 | Vídeo em ritmo constante | Luz e Movimento podem falhar. O radar marca como "Sem parar" depois de 2 minutos |
 | Wi-Fi 6 ou transmissão com várias antenas | O firmware 1.4 conta os pacotes pelas confirmações do roteador. Funcionou com um celular como câmera. Ainda não testado com outras |

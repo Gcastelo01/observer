@@ -206,7 +206,7 @@ const Analise = (() => {
   const VIDEO_MIN = 1000;   // bytes por segundo, em média: bem menos que qualquer vídeo
   function refazer(g) {
     const id = x => x.mac ?? x.aparelho, motivos = [];
-    if (g.tipo === 'presenca' || g.tipo === 'presControle') {
+    if (['presenca', 'presControle', 'som'].includes(g.tipo)) {
       const ouvido = new Map(g.ouvido.map(o => [o.canal, o.fracao])), lacunas = new Map(g.ouvido.map(o => [o.canal, o.lacunas]));
       const j = julgarPresenca(g.alvos.map(d => ({ mac: id(d), ch: d.canal, sub: cheio(d.bytes, g.segundos), env: cheio(d.bytesEnviandoMais, g.segundos) })), ouvido, { espera: g.espera, entradas: g.entradas, fim: g.segundos }, !!g.canal, lacunas);
       if (!j.canais.length) motivos.push('pouca escuta');
@@ -229,7 +229,7 @@ const Analise = (() => {
   }
 
   // ---------------------------------------------------------------- transmissão sem parar
-  // Vídeo ao vivo é um envio que não para e quase não varia. Celular, TV e lâmpada enviam em rajadas.
+  // Um fluxo ao vivo, de vídeo ou de áudio, não para e quase não varia. Celular, TV e lâmpada enviam em rajadas.
   // amostras: [segundo, bytes/s enviados, bytes/s recebidos], uma por segundo. Segundo sem escuta não entra.
   // Dois minutos, porque uma rajada longa de celular passa de um minuto com frequência.
   const CONTINUO = { duracao: 120, minimo: 3000 };
@@ -329,12 +329,14 @@ const Analise = (() => {
       r.presForte = n > 1 && juntar(ps) * n * alvos < .002 && r.bipes !== 'reagiu';
     }
     r.forte = !!(r.luzForte || r.presForte);
-    // Reagir só ao som não descarta: algumas câmeras gravam quando ouvem barulho.
-    const som = r.bipes === 'reagiu' && com(de('presControle')).some(x => x.a.v === 'reagiu');
+    // Teste de som, com o cômodo vazio. Mostra que o aparelho reage a barulho, nunca que é câmera, então não passa de suspeito.
+    const vs = com(de('som')).map(x => x.a.v);
+    r.som = vs.includes('reagiu') ? 'reagiu' : vs.includes('talvez') ? 'talvez' : de('som').some(x => inteiro(x.t)) ? 'nao' : 'ausente';
+    const som = r.som === 'reagiu' || r.bipes === 'reagiu' && com(de('presControle')).some(x => x.a.v === 'reagiu');
     r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.pendente || r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
-    if (som) r.pontos = Math.max(r.pontos, 30);
+    r.pontos = Math.max(r.pontos, som ? 30 : r.som === 'talvez' ? 15 : 0);
     r.porques = [
-      r.bipes === 'reagiu' ? 'reage ao som, mesmo sem ninguém entrar: pode ser caixa de som, ou câmera que grava ao ouvir barulho' : '',
+      r.bipes === 'reagiu' || r.som === 'reagiu' ? 'reage ao som, mesmo sem ninguém entrar: pode ser caixa de som, ou câmera que grava ao ouvir barulho' : r.som === 'talvez' ? 'talvez tenha reagido ao som' : '',
       r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` + (r.bipes === 'limpo' ? ', e não com os bipes sozinhos' : '') : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
       r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` : r.pendente ? `acompanhou a luz em ${r.luz} rodadas, falta ${r.controle === 'duvida' ? 'repetir ' : ''}o controle` : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
       r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
