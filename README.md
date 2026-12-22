@@ -28,7 +28,7 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 
 1. Deixe um celular velho transmitindo com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
 2. **Escutar** por 2 minutos. O celular deve aparecer enviando muito.
-3. No escuro, **Provocar** duas vezes, com a tela virada para a câmera. Ele deve reagir nas duas.
+3. No escuro, **Provocar** pelo menos 3 vezes, com a tela virada para a câmera. O painel soma as rodadas. Depois faça o **Teste de movimento**, com a placa e o tablet parados em um móvel.
 4. **Rodada de controle.** Ninguém deve reagir.
 5. Cubra a câmera e use **Localizar > Testar com o objeto coberto**. A reação deve sumir.
 6. Repita com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.

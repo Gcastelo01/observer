@@ -64,6 +64,13 @@ const Analise = (() => {
     if (p < 0.08 && t.razao > 1.05) return 'talvez';
     return 'nao';
   }
-  return { SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito };
+  // Método de Fisher: junta os valores p de rodadas independentes em um só.
+  function juntar(ps) {
+    const m = -ps.reduce((a, p) => a + Math.log(p), 0);
+    let termo = 1, soma = 1;
+    for (let i = 1; i < ps.length; i++) { termo *= m / i; soma += termo; }
+    return ps.length ? Math.min(1, Math.exp(-m) * soma) : 1;
+  }
+  return { SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
