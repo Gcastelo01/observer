@@ -142,11 +142,12 @@ body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
 .seg button+button{border-left:1px solid var(--linha)}
 .seg button[aria-pressed=true]{background:var(--sup2);color:var(--tinta);box-shadow:inset 0 -3px var(--foco)}
 .seg span{font-variant-numeric:tabular-nums;color:var(--tinta2);margin-left:4px}
-#gaveta,#inventario{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
-#gaveta[open],#inventario[open]{animation:entra .22s ease-out}
+#gaveta,#inventario,#vistoria{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
+#gaveta[open],#inventario[open],#vistoria[open]{animation:entra .22s ease-out}
 @keyframes entra{from{transform:translateX(60px);opacity:0}}
-#gaveta h3,#inventario h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
-#gaveta .acoes,#inventario .acoes{margin-top:14px}
+#gaveta h3,#inventario h3,#vistoria h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
+#gaveta .acoes,#inventario .acoes,#vistoria .acoes{margin-top:14px}
+#vistoria{width:min(620px,100vw)}.passos{padding-left:22px;display:grid;gap:8px;margin:6px 0}#vistoria>.seg button{flex:1}.check .seg button{white-space:nowrap}#vistoria.escuro{background:#000;opacity:.55;border-color:#000}#vistoria.escuro::backdrop{background:#000}
 .gtopo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.gtopo h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere}
 .canais{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .canal{display:grid;gap:2px;justify-items:start;text-align:left;min-width:132px;padding:10px 14px;border:1px solid var(--eixo);background:var(--sup2);color:var(--tinta2);font-size:14px}
@@ -281,7 +282,7 @@ img,svg{-webkit-user-drag:none}
       </div>
       <div>
         <div class="filtros"><select id="fRede" aria-label="Filtrar por rede"></select>
-          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt p" id="btInv">Quem está aqui?</button><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
+          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt p" id="btVist">Vistoria rápida</button><button class="bt" id="btInv">Quem está aqui?</button><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
         <div class="tab"><div id="cabecalho"></div><div id="lista"></div><div class="vazio" id="listaVazia"></div></div>
       </div>
     </div>
@@ -354,6 +355,7 @@ img,svg{-webkit-user-drag:none}
 <dialog id="ficha"></dialog>
 <dialog id="gaveta" aria-labelledby="gTitulo"></dialog>
 <dialog id="inventario" aria-labelledby="invTitulo"></dialog>
+<dialog id="vistoria" aria-labelledby="vistTitulo"></dialog>
 <script id="fab" type="text/plain">/*FABRICANTES*/</script>
 <script>
 /*ANALISE*/

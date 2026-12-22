@@ -65,6 +65,16 @@ Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não i
 
 Os sons são imitados pelo próprio app. Uma câmera que reconhece só choro ou latido de verdade pode ignorar. Reagir mostra só que o aparelho responde a barulho, como uma caixa de som com assistente. Não reagir não diz nada.
 
+## Vistoria rápida
+
+É o caminho principal: uns 5 minutos por cômodo, pelo botão em **Radar**. A placa ouve 3 pontos enquanto você procura.
+
+1. **Silêncio.** Luz apagada por 30 segundos. Algumas câmeras dão um clique ou acendem um brilho vermelho ao mudar para a visão noturna.
+2. **Lanterna.** Encoste a luz ao lado do olho e percorra a lista de objetos. Leve o tablet para outro canto duas vezes.
+3. **Quem está aqui.** Marque o que você conhece e localize o resto.
+
+Dá para pular entre os passos. O tempo de 5 minutos é uma meta, ainda não medida em uma casa real. Muitos aparelhos desconhecidos fazem passar disso. Os testes longos continuam em **Testes** e são opcionais.
+
 ## Quem está aqui?
 
 O botão fica em **Radar** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.

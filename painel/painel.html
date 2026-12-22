@@ -142,11 +142,12 @@ body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
 .seg button+button{border-left:1px solid var(--linha)}
 .seg button[aria-pressed=true]{background:var(--sup2);color:var(--tinta);box-shadow:inset 0 -3px var(--foco)}
 .seg span{font-variant-numeric:tabular-nums;color:var(--tinta2);margin-left:4px}
-#gaveta,#inventario{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
-#gaveta[open],#inventario[open]{animation:entra .22s ease-out}
+#gaveta,#inventario,#vistoria{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
+#gaveta[open],#inventario[open],#vistoria[open]{animation:entra .22s ease-out}
 @keyframes entra{from{transform:translateX(60px);opacity:0}}
-#gaveta h3,#inventario h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
-#gaveta .acoes,#inventario .acoes{margin-top:14px}
+#gaveta h3,#inventario h3,#vistoria h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
+#gaveta .acoes,#inventario .acoes,#vistoria .acoes{margin-top:14px}
+#vistoria{width:min(620px,100vw)}.passos{padding-left:22px;display:grid;gap:8px;margin:6px 0}#vistoria>.seg button{flex:1}.check .seg button{white-space:nowrap}#vistoria.escuro{background:#000;opacity:.55;border-color:#000}#vistoria.escuro::backdrop{background:#000}
 .gtopo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.gtopo h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere}
 .canais{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .canal{display:grid;gap:2px;justify-items:start;text-align:left;min-width:132px;padding:10px 14px;border:1px solid var(--eixo);background:var(--sup2);color:var(--tinta2);font-size:14px}
@@ -281,7 +282,7 @@ img,svg{-webkit-user-drag:none}
       </div>
       <div>
         <div class="filtros"><select id="fRede" aria-label="Filtrar por rede"></select>
-          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt p" id="btInv">Quem está aqui?</button><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
+          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt p" id="btVist">Vistoria rápida</button><button class="bt" id="btInv">Quem está aqui?</button><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
         <div class="tab"><div id="cabecalho"></div><div id="lista"></div><div class="vazio" id="listaVazia"></div></div>
       </div>
     </div>
@@ -354,6 +355,7 @@ img,svg{-webkit-user-drag:none}
 <dialog id="ficha"></dialog>
 <dialog id="gaveta" aria-labelledby="gTitulo"></dialog>
 <dialog id="inventario" aria-labelledby="invTitulo"></dialog>
+<dialog id="vistoria" aria-labelledby="vistTitulo"></dialog>
 <script id="fab" type="text/plain">XEROX CORPORATION|0000000000010000020000030000040000050000060000070000080000090000aa
 OMRON TATEISI ELECTRONICS CO.|00000a
 MATRIX CORPORATION|00000b
@@ -21153,7 +21155,7 @@ let ouviPlaca = 0, pediu = 0, muda = false, conferiuEm = 0, chamouEm = 0;
 function largar(msg) {
   modo = 'idle'; seguindo = null;
   teste?.cancelar();
-  if (medindo) { pararMedida(); desenharInv(); dizerInv(msg); }
+  if (medindo) { pararMedida(); redesenharInv(); dizerInv(msg); }
   if (lanOcupada) { lanOcupada = false; lanMsg = ''; desenharLan(); }
   alertar(msg); botoes();
 }
@@ -21914,14 +21916,18 @@ const CHECKS = [
 ];
 let tof = { a: [], s: [], base: null, ult: null, ligado: false };
 const OLHOU = [['limpo', 'Limpo'], ['estranho', 'Estranho'], ['nao', 'Não tem']];
+function itemOlhar([k, t, d], redesenhar, opcoes = OLHOU) {
+  const c = comodo(), v = c.checks[k] === true ? 'limpo' : c.checks[k];
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': t }, ...opcoes.map(([id, nome]) => el('button', { type: 'button', 'aria-pressed': String(v === id), onclick: () => { if (v === id) delete c.checks[k]; else c.checks[k] = id; salvar(); redesenhar(); } }, nome)));
+  return el('div', { class: 'check' }, el('span', { style: 'flex:1;min-width:190px' }, t), el('details', { class: 'saiba' }, el('summary', { 'aria-label': 'O que olhar: ' + t }, '?'), el('p', {}, d)), seg,
+    v === 'estranho' ? el('p', { class: 'nota', style: 'flex-basis:100%;margin-top:8px' }, 'Fotografe e não desmonte. Se tiver Wi-Fi, o sinal fica muito forte com a placa encostada nele.') : null);
+}
 function desenharChecks() {
   const c = comodo(), feitos = CHECKS.filter(([k]) => c.checks[k]).length;
   $('#checks').replaceChildren(el('div', { class: 'tit', style: 'margin-bottom:6px' }, el('h2', {}, salvo.comodo), el('span', { class: 'sec num', id: 'olhouN' }, `${feitos} de ${CHECKS.length}`),
-      el('details', { class: 'saiba' }, el('summary', { 'aria-label': 'Como procurar a lente' }, '?'), el('p', {}, 'Apague a luz e segure a lanterna do celular ao lado do olho. Varra devagar, de 0,5 a 1,5 metro. A lente brilha como um pontinho, mas só quase de frente, então olhe cada objeto de vários ângulos.'))),
-    ...CHECKS.map(([k, t, d]) => {
-      const v = c.checks[k] === true ? 'limpo' : c.checks[k], seg = el('div', { class: 'seg', role: 'group', 'aria-label': t }, ...OLHOU.map(([id, nome]) => el('button', { type: 'button', 'aria-pressed': String(v === id), onclick: () => { if (v === id) delete c.checks[k]; else c.checks[k] = id; salvar(); desenharChecks(); } }, nome)));
-      return el('div', { class: 'check' }, el('span', { style: 'flex:1;min-width:190px' }, t), el('details', { class: 'saiba' }, el('summary', { 'aria-label': 'O que olhar: ' + t }, '?'), el('p', {}, d)), seg, v === 'estranho' ? el('p', { class: 'nota', style: 'flex-basis:100%;margin-top:8px' }, 'Fotografe e não desmonte. Se tiver Wi-Fi, o sinal fica muito forte com a placa encostada nele.') : null);
-    }),
+      el('details', { class: 'saiba' }, el('summary', { 'aria-label': 'Como procurar a lente' }, '?'), el('p', {}, 'Apague a luz e encoste a lanterna do celular ao lado do olho. Uns 2 cm fora dessa linha, o brilho já some. Varra devagar, de 0,5 a 1,5 metro. A lente brilha como um pontinho, mas só quase de frente, então olhe cada objeto de vários ângulos.'))),
+    ...CHECKS.map(x => itemOlhar(x, desenharChecks)),
+
     el('label', { class: 'check', style: 'color:var(--tinta)' }, el('input', { type: 'checkbox', checked: !!c.achei, onchange: e => { c.achei = e.target.checked; salvar(); } }), el('b', {}, 'Encontrei uma lente ou câmera')),
     el('label', { class: 'campo' }, 'Anotações', el('textarea', { rows: 3, oninput: e => { c.notas = e.target.value; salvar(); } }, c.notas)));
 }
@@ -21930,56 +21936,129 @@ function desenharChecks() {
 // Câmera quieta também fala de vez em quando. Em vez de esperar vídeo, compara a força do sinal entre os cômodos
 // e pede uma explicação para cada aparelho que parece estar neste.
 const PONTOS_INV = 3;
-let medindo = null;
+let medindo = null, curta = false;   // curta: a placa passeia só pelos canais da medida
 const invs = () => Object.fromEntries(Object.entries(salvo.comodos).filter(([, c]) => c.inv?.length).map(([n, c]) => [n, c.inv]));
 const nomeInv = m => ests.has(m) || !aps.has(m) && !nomesRede()[m] ? nomeDe(m) : 'Rede ' + (aps.get(m)?.ssid || nomesRede()[m] || 'oculta');
 const nomesRede = () => salvo.redesInv || {};
 function somarSinal(mac, ch, r) { const s = medindo.sinal[mac] ||= [ch, 0, 0]; s[0] = ch; s[1] += r; s[2]++; }
 function pararMedida() { if (!medindo) return; clearInterval(medindo.passo); medindo = null; }
-function medirPonto() {
+// O mesmo ponto serve ao inventário e à vistoria. Quem está aberto recebe os avisos e se redesenha.
+const naVistoria = () => $('#vistoria').open;
+const redesenharInv = () => naVistoria() ? desenharVist() : desenharInv();
+function medirPonto({ minimo = 30, porCanal = 20, maximo = 60, novo = false, pronto } = {}) {
   if (medindo || teste || checando) return;
   if (lanOcupada) return dizerInv('Espere a busca na rede terminar.');
-  const cs = canaisAtivos();
-  if (!cs.length) return dizerInv('Deixe o radar ouvir por 1 minuto antes, para saber quais canais medir.');
+  let cs = canaisAtivos(), seg = Math.max(minimo, Math.min(maximo, porCanal * cs.length));
+  if (!cs.length && !pronto) return dizerInv('Deixe o radar ouvir por 1 minuto antes, para saber quais canais medir.');
+  // Sem saber os canais, a vistoria passeia por todos e demora o máximo.
+  if (!cs.length) { cs = Array.from({ length: 13 }, (_, i) => i + 1); seg = 60; }
   if (!mandar(cs.length > 1 ? 'SCAN\t' + cs.map(c => c + ':' + ladoDoCanal(c)).join(',') + '\t120' : 'LOCK\t' + cs[0] + '\t' + ladoDoCanal(cs[0]))) return dizerInv('Conecte a placa primeiro.');
-  seguindo = null; pausado = false;
-  // 20 s por canal: tempo para quase todo aparelho quieto falar ao menos uma vez nos três pontos.
-  const fim = performance.now() + Math.max(30, Math.min(60, 20 * cs.length)) * 1000 * escala.sim / 4000, nome = salvo.comodo;
-  medindo = { sinal: {}, ouvidos: new Set() };
+  seguindo = null; pausado = false; curta = cs.length > 1;
+  const fim = performance.now() + seg * 1000 * escala.sim / 4000, nome = salvo.comodo;
+  medindo = { sinal: {}, ouvidos: new Set(), falta: seg };
   medindo.passo = setInterval(() => {
-    const falta = Math.ceil((fim - performance.now()) / 1000);
-    if (falta > 0) { const t = $('#invFalta'); if (t) t.textContent = `Fique parado. Faltam ${falta} s.`; return; }
+    const falta = medindo.falta = Math.ceil((fim - performance.now()) / 1000);
+    if (falta > 0) { document.querySelectorAll('.invFalta').forEach(t => t.textContent = t.dataset.t.replace('#', falta)); return; }
     const { sinal, ouvidos } = medindo;
     pararMedida();
-    if (!ouvidos.size) { desenharInv(); return dizerInv('A placa não ouviu nada. Confira o cabo e repita.'); }
-    (comodo(nome).inv ||= []).push({ quando: Date.now(), canais: [...ouvidos].filter(c => cs.includes(c)), sinal: Object.fromEntries(Object.entries(sinal).map(([m, [ch, s, n]]) => [m, [ch, Math.round(s / n * 10) / 10]])) });
+    if (!ouvidos.size) { redesenharInv(); return dizerInv('A placa não ouviu nada. Confira o cabo e repita.'); }
+    const c = comodo(nome);
+    if (novo) c.inv = [];
+    (c.inv ||= []).push({ quando: Date.now(), canais: [...ouvidos].filter(c => cs.includes(c)), sinal: Object.fromEntries(Object.entries(sinal).map(([m, [ch, s, n]]) => [m, [ch, Math.round(s / n * 10) / 10]])) });
     salvo.redesInv ||= {}; for (const m in sinal) if (aps.get(m)?.ssid) salvo.redesInv[m] = aps.get(m).ssid;
-    salvar(); navigator.vibrate?.(200); retomar(); desenharInv();
+    salvar(); navigator.vibrate?.(200);
+    if (pronto) pronto();
+    redesenharInv();
   }, 250);
-  desenharInv();
+  redesenharInv();
 }
-const dizerInv = t => { const a = $('#invAviso'); a.textContent = t; a.hidden = !t; };
-function abrirInventario() { desenharInv(); if (!$('#inventario').open) $('#inventario').showModal(); }
-function desenharInv() {
-  const d = $('#inventario'), c = comodo(), n = c.inv?.length || 0, outros = Object.keys(invs()).filter(x => x !== salvo.comodo).length, rola = d.scrollTop;
-  const r = n ? Analise.inventario(invs(), salvo.comodo) : null, falta = r?.aqui.filter(x => !conhecido(x.mac)) || [], sei = r?.aqui.filter(x => conhecido(x.mac) && x.mac !== placaMac) || [];
+const contagem = t => el('p', { class: 'tend invFalta', 'data-t': t, style: 'margin-top:14px' }, t.replace('#', medindo.falta));
+const dizerInv = t => { const a = $((naVistoria() ? '#vistoria' : '#inventario') + ' .invAviso'); a.textContent = t; a.hidden = !t; };
+function escolheComodo(aoTrocar) {
+  const s = el('select', { disabled: !!medindo, onchange: e => { salvo.comodo = $('#comodo').value = e.target.value; salvar(); aoTrocar(); } }, ...COMODOS.map(x => el('option', { value: x }, x + (salvo.comodos[x]?.inv?.length ? ' (medido)' : ''))));
+  s.value = salvo.comodo;
+  return el('label', { class: 'campo' }, 'Cômodo', s);
+}
+// Lista de quem parece estar no cômodo. Primeiro quem falta explicar, e entre eles quem já deu algum indício.
+function listaInv(d, redesenhar) {
+  const c = comodo(), outros = Object.keys(invs()).filter(x => x !== salvo.comodo).length;
+  if (!c.inv?.length) return [];
+  const r = Analise.inventario(invs(), salvo.comodo), sei = r.aqui.filter(x => conhecido(x.mac) && x.mac !== placaMac);
+  const indicio = x => ests.has(x.mac) ? avaliar(ests.get(x.mac)) : { pontos: 0, porques: RX_REDE.test(nomesRede()[x.mac] || '') ? ['nome de rede comum em minicâmeras'] : [] };
+  const falta = r.aqui.filter(x => !conhecido(x.mac)).map(x => ({ ...x, i: indicio(x) })).sort((a, b) => b.i.pontos + 40 * b.i.porques.length - a.i.pontos - 40 * a.i.porques.length || b.db - a.db);
   const linha = x => {
     const rede = !ests.has(x.mac) && (aps.has(x.mac) || nomesRede()[x.mac]);
     return el('div', { class: 'res' }, el('header', {}, el('b', {}, nomeInv(x.mac) + ' ', el('span', { class: 'mono sec' }, doisPontos(x.mac).slice(-8))), el('span', { class: 'sec num' }, x.db + ' dBm' + (x.tambem.length ? ', também forte em ' + x.tambem.join(', ') : ''))),
-      el('div', { class: 'acoes', style: 'margin-top:0' }, ...conhecido(x.mac) ? [el('button', { class: 'bt', onclick: () => { delete salvo.meus[x.mac]; salvar(); desenharInv(); } }, 'Desfazer')]
-        : [el('button', { class: 'bt', onclick: () => { salvo.meus[x.mac] = 'Explicado'; salvar(); desenharInv(); } }, 'Sei o que é'), el('button', { class: 'bt', onclick: () => { d.close(); if (rede) seguirRede(x.mac); else { abrir('localizar'); $('#alvo').value = x.mac; seguir(); } } }, 'Localizar')]));
+      x.i?.porques.length ? el('p', { class: 'sec', style: 'margin:0' }, x.i.porques.join('; ') + '.') : null,
+      el('div', { class: 'acoes', style: 'margin-top:0' }, ...conhecido(x.mac) ? [el('button', { class: 'bt', onclick: () => { delete salvo.meus[x.mac]; salvar(); redesenhar(); } }, 'Desfazer')]
+        : [el('button', { class: 'bt', onclick: () => { salvo.meus[x.mac] = 'Explicado'; salvar(); redesenhar(); } }, 'Sei o que é'), el('button', { class: 'bt', onclick: () => { d.close(); if (rede) seguirRede(x.mac); else { abrir('localizar'); $('#alvo').value = x.mac; seguir(); } } }, 'Localizar')]));
   };
+  return [
+    outros ? null : el('p', { class: 'nota', style: 'margin-top:12px' }, 'Meça outro cômodo também. Sem comparar, quem está ao lado pode aparecer aqui.'),
+    el('h3', {}, falta.length ? `Falta explicar (${falta.length})` : 'Tudo que apareceu foi explicado'), ...falta.map(linha),
+    sei.length ? el('h3', {}, 'Explicados') : null, ...sei.map(linha),
+    el('p', { class: 'sec', style: 'margin-top:16px' }, (r.fora.length ? `${r.fora.length} com sinal mais forte em outro cômodo. ` : '') + (r.fracos.length ? `${r.fracos.length} com sinal fraco, talvez de vizinhos. ` : '') + 'Câmera sem Wi-Fi, em 5 GHz ou desligada não aparece aqui. Só a lanterna acha.')];
+}
+const aviso = () => el('p', { class: 'nota invAviso', role: 'status', hidden: true });
+function abrirInventario() { desenharInv(); if (!$('#inventario').open) $('#inventario').showModal(); }
+function desenharInv() {
+  const d = $('#inventario'), c = comodo(), n = c.inv?.length || 0, rola = d.scrollTop;
   d.replaceChildren(...[
     el('div', { class: 'gtopo' }, el('div', {}, el('h2', { id: 'invTitulo' }, 'Quem está aqui?'), el('p', { class: 'sec' }, `${salvo.comodo}: ${n} de ${PONTOS_INV} pontos`)), el('button', { class: 'bt', onclick: () => d.close(), 'aria-label': 'Fechar inventário' }, 'Fechar')),
-    el('p', { id: 'invAviso', class: 'nota', role: 'status', hidden: true }),
-    el('label', { class: 'campo' }, 'Cômodo', (() => { const s = el('select', { disabled: !!medindo, onchange: e => { salvo.comodo = $('#comodo').value = e.target.value; salvar(); desenharInv(); } }, ...COMODOS.map(x => el('option', { value: x }, x + (salvo.comodos[x]?.inv?.length ? ' (medido)' : '')))); s.value = salvo.comodo; return s; })()),
-    medindo ? el('p', { id: 'invFalta', class: 'tend', style: 'margin-top:14px' }, 'Fique parado.')
-      : el('div', { class: 'acoes' }, el('button', { class: 'bt' + (n < PONTOS_INV ? ' p' : ''), onclick: medirPonto }, n ? n < PONTOS_INV ? `Medir ponto ${n + 1}` : 'Medir mais um ponto' : 'Medir aqui'), n ? el('button', { class: 'bt', onclick: () => { c.inv = []; salvar(); desenharInv(); } }, 'Refazer') : null),
+    aviso(), escolheComodo(desenharInv),
+    medindo ? contagem('Fique parado. Faltam # s.')
+      : el('div', { class: 'acoes' }, el('button', { class: 'bt' + (n < PONTOS_INV ? ' p' : ''), onclick: () => medirPonto() }, n ? n < PONTOS_INV ? `Medir ponto ${n + 1}` : 'Medir mais um ponto' : 'Medir aqui'), n ? el('button', { class: 'bt', onclick: () => { c.inv = []; salvar(); desenharInv(); } }, 'Refazer') : null),
     !n ? el('p', { class: 'sec', style: 'margin-top:12px' }, 'Meça em 3 pontos de cada cômodo, longe um do outro. O app lista quem parece estar aqui, mesmo quieto.') : n < PONTOS_INV && !medindo ? el('p', { class: 'sec', style: 'margin-top:12px' }, 'Vá para outro canto do cômodo e meça de novo.') : null,
-    r && !outros ? el('p', { class: 'nota', style: 'margin-top:12px' }, 'Meça outro cômodo também. Sem comparar, quem está ao lado pode aparecer aqui.') : null,
-    r ? el('h3', {}, falta.length ? `Falta explicar (${falta.length})` : 'Tudo que apareceu foi explicado') : null, ...falta.map(linha),
-    sei.length ? el('h3', {}, 'Explicados') : null, ...sei.map(linha),
-    r ? el('p', { class: 'sec', style: 'margin-top:16px' }, (r.fora.length ? `${r.fora.length} com sinal mais forte em outro cômodo. ` : '') + (r.fracos.length ? `${r.fracos.length} com sinal fraco, talvez de vizinhos. ` : '') + 'Câmera sem Wi-Fi, em 5 GHz ou desligada não aparece aqui: use Olhar.') : null].filter(Boolean));
+    ...listaInv(d, desenharInv)].filter(Boolean));
+  d.scrollTop = rola;
+}
+
+// ------------------------------------------------------------ vistoria rápida: silêncio, lanterna e quem está aqui, ao mesmo tempo
+// A placa mede enquanto a pessoa procura. Dá para pular entre os passos, e sair para Localizar não perde nada.
+const FASES = ['Silêncio', 'Lanterna', 'Quem está aqui'], META_VIST = 5;
+let vist = null;
+const novaVist = () => ({ comodo: salvo.comodo, ini: 0, fase: 0, pontos: 0 });
+function sinalizar() { if (audio) { tom(880, .3, .15); setTimeout(() => tom(1170, .3, .2), 180); } }
+function pontoVist() {
+  medirPonto({ minimo: vist.pontos ? 15 : 30, porCanal: 15, maximo: vist.pontos ? 45 : 60, novo: !vist.pontos, pronto() { vist.pontos++; if (vist.fase === 0) vist.fase = 1; sinalizar(); } });
+}
+function abrirVist() {
+  if (!vist || vist.comodo !== salvo.comodo || vist.fim) vist = novaVist();
+  $('#vistoria').showModal(); desenharVist(); $('#vistoria').scrollTop = 0;
+}
+const tempoVist = () => { const s = Math.floor(((vist.fim || Date.now()) - vist.ini) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function desenharVist() {
+  const d = $('#vistoria'), c = comodo(), rola = d.scrollTop, vai = f => { vist.fase = f; desenharVist(); d.scrollTop = 0; };
+  const clique = CHECKS.find(x => x[0] === 'clique'), objetos = CHECKS.filter(x => x !== clique), vistos = objetos.filter(([k]) => c.checks[k]).length;
+  const ponto = medindo ? contagem(vist.pontos ? `Ouvindo o ponto ${vist.pontos + 1}. Faltam # s.` : 'Silêncio. Faltam # s.')
+    : vist.pontos >= PONTOS_INV ? el('p', { class: 'sec' }, 'Os 3 pontos foram ouvidos.')
+    : el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: pontoVist }, `Ouvir ponto ${vist.pontos + 1}`), el('span', { class: 'sec' }, vist.pontos ? 'Leve o tablet e a placa para outro canto e deixe parados.' : 'Deixe o tablet e a placa parados.'));
+  const passo = [() => [
+    medindo ? ponto : vist.pontos ? null : el('ol', { class: 'passos' }, el('li', {}, 'Ponha o tablet e a placa perto da cama.'), el('li', {}, 'Desligue o Wi-Fi do seu celular e ligue a lanterna quando o silêncio acabar.'), el('li', {}, 'Toque em Começar, apague a luz e fique em silêncio.')),
+    medindo ? el('p', { class: 'sec' }, 'Procure um brilho vermelho e escute um clique.') : vist.pontos ? null : el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: () => { audio ||= new AudioContext(); audio.resume(); vist.ini = Date.now(); pontoVist(); } }, 'Começar')),
+    vist.pontos ? itemOlhar([clique[0], 'Ouviu um clique ou viu um brilho vermelho?', clique[2]], desenharVist, [['limpo', 'Não'], ['estranho', 'Sim']]) : null,
+    vist.pontos ? el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: () => vai(1) }, 'Ir para a lanterna')) : null],
+  () => [ponto,
+    vist.pontos && !c.checks.clique ? itemOlhar([clique[0], 'No silêncio, ouviu um clique ou viu um brilho vermelho?', clique[2]], desenharVist, [['limpo', 'Não'], ['estranho', 'Sim']]) : null,
+    el('p', { class: 'nota', style: 'margin-top:14px' }, 'Encoste a lanterna ao lado do olho. Uns 2 cm fora dessa linha, o brilho da lente some. Olhe cada objeto de vários ângulos.'),
+    el('h3', {}, `Objetos (${vistos} de ${objetos.length})`), ...objetos.map(x => itemOlhar(x, desenharVist)),
+    el('label', { class: 'check', style: 'color:var(--tinta)' }, el('input', { type: 'checkbox', checked: !!c.achei, onchange: e => { c.achei = e.target.checked; salvar(); } }), el('b', {}, 'Encontrei uma lente ou câmera')),
+    el('div', { class: 'acoes' }, el('button', { class: 'bt', onclick: () => vai(2) }, 'Ver quem está aqui'))],
+  () => {
+    const r = resumo(salvo.comodo, c), l = salvo.lan;
+    return [vist.pontos < PONTOS_INV || medindo ? ponto : null,
+      ...(vist.pontos ? listaInv(d, desenharVist) : []),
+      el('h3', {}, 'Rede do lugar'), el('div', { class: 'acoes', style: 'margin-top:0' }, el('span', { class: 'sec', style: 'flex:1' }, !l ? 'Ainda não conferida. Basta uma vez por casa.' : l.completa ? `Conferida: ${l.hosts.length} aparelhos, ${l.hosts.filter(h => nivelHost(h).nivel === 'suspeito').length} para investigar.` : 'A busca ficou incompleta.'), el('button', { class: 'bt', onclick: () => { d.close(); abrir('rede'); } }, 'Abrir Rede')),
+      el('h3', {}, 'Até agora'), el('p', {}, selo(r.nivel, r.rotulo)), r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null,
+      el('p', { class: 'sec' }, 'Nenhum resultado garante que não há câmera.'),
+      el('div', { class: 'acoes' }, el('button', { class: 'bt p', disabled: !!medindo || !vist.pontos, onclick: () => { vist.fim = Date.now(); c.vist = { ini: vist.ini, fim: vist.fim, pontos: vist.pontos }; salvar(); d.close(); abrir('relatorio'); } }, 'Terminar cômodo'))];
+  }][vist.fase]();
+  d.classList.toggle('escuro', !!medindo && !vist.pontos);   // a tela não pode iluminar o quarto durante o silêncio
+  d.replaceChildren(...[
+    el('div', { class: 'gtopo' }, el('div', {}, el('h2', { id: 'vistTitulo' }, 'Vistoria rápida'), el('p', { class: 'sec num', id: 'vistTempo' }, vist.ini ? tempoVist() : `Uns ${META_VIST} minutos por cômodo`)), el('button', { class: 'bt', onclick: () => d.close(), 'aria-label': 'Fechar vistoria' }, 'Fechar')),
+    aviso(), escolheComodo(() => { vist = novaVist(); desenharVist(); }),
+    el('div', { class: 'seg', role: 'group', 'aria-label': 'Passo', style: 'margin:14px 0' }, ...FASES.map((t, i) => el('button', { type: 'button', 'aria-pressed': String(i === vist.fase), onclick: () => vai(i) }, t))),
+    ...passo].filter(Boolean));
   d.scrollTop = rola;
 }
 function desenharTof() {
@@ -22041,16 +22120,19 @@ function resumo(n, c) {
   // Sem radar completo, sem teste válido ou sem a busca visual, dizer "nada encontrado" seria prometer demais.
   const pres = c.testes.filter(t => t.tipo === 'presenca' && t.ouvidos), avaliou = pres.some(t => medeTudo(t) && t.completos?.length) || (a.provocar >= 1 && c.testes.some(t => t.tipo === 'luz' && medeTudo(t)));
   const inv = c.inv?.length ? Analise.inventario(invs(), n).aqui.filter(x => !conhecido(x.mac)) : [];
+  // A vistoria rápida troca os testes longos por lente, silêncio e inventário. Eles viram opcionais.
+  const rapida = (c.vist || vist?.comodo === n && vist.pontos) && c.inv?.length >= PONTOS_INV;
+  if (rapida) { if (c.vist) feito.unshift(`vistoria rápida em ${Math.max(1, Math.round((c.vist.fim - c.vist.ini) / 60000))} min`); for (let i = falta.length; i--;) if (/^(radar|teste de luz)/.test(falta[i])) falta.splice(i, 1); }
   if (c.inv?.length) feito.push(`inventário (${c.inv.length} de ${PONTOS_INV} pontos)`); else falta.push('inventário');
   if (inv.length) ev.push(`Sem explicação neste cômodo: ${inv.map(x => `${nomeInv(x.mac)} (${x.db} dBm)`).join(', ')}.`);
   const estranhos = CHECKS.filter(([k]) => c.checks[k] === 'estranho');
   if (estranhos.length) { subir('suspeito'); ev.unshift('Você achou estranho: ' + estranhos.map(x => x[1].toLowerCase()).join('; ') + '. Fotografe e não desmonte.'); }
-  return { nivel, ev, soltos, feito, falta, rotulo: nivel === 'suspeito' && [...macs].some(m => !conhecido(m) && fluxoDe(m, n)) && !estranhos.length ? 'Transmissão sem parar' : nivel !== 'nada' ? ROTULO[nivel] : !avaliou && pres.length ? 'Cobertura parcial' : !avaliou && c.testes.length ? 'Sem alvo avaliável' : inv.length ? 'Falta explicar' : avaliou && a.escutar >= 1 ? a.olhar >= 1 ? 'Nada encontrado' : 'Falta olhar' : 'Falta medir' };
+  return { nivel, ev, soltos, feito, falta, rotulo: nivel === 'suspeito' && [...macs].some(m => !conhecido(m) && fluxoDe(m, n)) && !estranhos.length ? 'Transmissão sem parar' : nivel !== 'nada' ? ROTULO[nivel] : !avaliou && pres.length ? 'Cobertura parcial' : !avaliou && c.testes.length ? 'Sem alvo avaliável' : inv.length ? 'Falta explicar' : (rapida || avaliou && a.escutar >= 1) ? a.olhar >= 1 ? 'Nada encontrado' : 'Falta olhar' : 'Falta medir' };
 }
 const comecou = c => c.escuta > 20 || c.inv?.length || c.testes.length || c.achei || c.notas || Object.values(c.checks).some(Boolean);
 function telaRelatorio() {
   const ns = COMODOS.filter(n => salvo.comodos[n] && comecou(salvo.comodos[n]));
-  const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento|inventário|teste de som/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.rotulo)),
+  const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento|inventário|teste de som|vistoria/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.rotulo)),
     ...r.ev.map(t => el('p', {}, t)), r.soltos ? el('p', { class: 'sec' }, `${r.soltos} ${r.soltos === 1 ? 'aparelho enviou' : 'aparelhos enviaram'} dados só por instantes. É comum, e fica no histórico de cada um.`) : null, r.feito.length ? el('p', { class: 'sec' }, 'Feito: ' + r.feito.join('; ') + '.') : null, r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null, c.notas ? el('p', { style: 'white-space:pre-wrap;margin-top:6px' }, c.notas) : null); });
   if (salvo.lan) { const s = salvo.lan.hosts.filter(h => nivelHost(h).nivel === 'suspeito'); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + salvo.lan.ssid), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar e ${salvo.lan.hosts.filter(h => nivelHost(h).semNome).length} não identificados.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
   $('#relatorio').replaceChildren(...(nos.length ? nos : [el('div', { class: 'cx sec' }, 'Nada registrado ainda. O que você fizer em cada cômodo aparece aqui.')]));
@@ -22070,7 +22152,7 @@ function exportar() {
 }
 
 // ------------------------------------------------------------ dados brutos, para refazer as contas depois
-const VERSAO_APP = '2.1.1', CHAVE_BRUTO = 'detector-bruto';
+const VERSAO_APP = '2.2', CHAVE_BRUTO = 'detector-bruto';
 let bruto = [], fwPlaca = '';
 try { bruto = JSON.parse(localStorage.getItem(CHAVE_BRUTO) || '[]'); } catch (e) {}
 // Só guarda os segundos com dados: [segundo, bytes].
@@ -22221,6 +22303,8 @@ function atualizar() {
   if (telaAtual === 'escutar') telaEscutar();
   if (telaAtual === 'localizar') telaLocalizar();
   if (telaAtual === 'olhar') telaTof();
+  if (vist?.ini && naVistoria()) $('#vistTempo').textContent = tempoVist();
+  $('#btVist').textContent = vist?.ini && !vist.fim ? 'Continuar vistoria' : 'Vistoria rápida';
   fichaViva(); recursos(); vigiar(); focarTutorial();
 }
 function recursos() {
@@ -22262,7 +22346,7 @@ function vigiar() {
 const PASSOS = [
   ['escutar', '.radar svg.tela', 'En Taro Adun!', 'Eu sou o Observer e fico no centro. Quanto mais perto de mim, mais forte é o sinal.'],
   ['escutar', '#lista .lin', 'Toque em um aparelho', 'Você vê os detalhes, dá um nome a ele e abre qualquer teste dali mesmo.'],
-  ['escutar', '#abas', 'Use na ordem que quiser', 'Cada ferramenta funciona sozinha. Se tiver pouco tempo, fique com Radar e Olhar.'],
+  ['escutar', '#abas', 'Use na ordem que quiser', 'Cada ferramenta funciona sozinha. Se tiver pouco tempo, faça a Vistoria rápida, no Radar.'],
   ['provocar', '.provas .cx', 'O teste que revela', 'Saia e entre quando ouvir os bipes. Muita câmera só transmite quando vê alguém chegar.'],
   ['localizar', '.duas .cx', 'Quente ou frio', 'Ande com a placa. A luz colorida dela vai do azul ao vermelho perto do aparelho.'],
   ['olhar', '#checks .check', 'Não pule este', 'Câmera com cartão SD não transmite. Só a busca com lanterna encontra.'],
@@ -22347,7 +22431,16 @@ let amostra = null;
 $('#btOuvirSom').onclick = async () => { audio ||= new AudioContext(); await audio.resume(); try { amostra?.stop(); } catch (e) {} amostra = tocarSons(); };
 $('#btRecomecar').onclick = recomecar;
 $('#btInv').onclick = abrirInventario;
-$('#inventario').onclose = () => { pararMedida(); retomar(); atualizar(); };
+// Só o radar volta a varrer sozinho: em Localizar, a placa já está presa no canal do aparelho.
+const fechouMedida = () => {
+  const media = !!medindo;
+  pararMedida();
+  // Se ainda passeia pela lista curta de canais, volta para todos.
+  if (telaAtual === 'escutar' && porta && !muda && !pausado && !teste && !lanOcupada && (media || modo !== 'scan' || curta)) mandar('SCAN');
+  curta = false; atualizar();
+};
+$('#inventario').onclose = $('#vistoria').onclose = fechouMedida;
+$('#btVist').onclick = abrirVist;
 $('#btMov').onclick = () => rodarTeste('movimento', canalTeste);
 $('#btParar').onclick = () => teste?.cancelar();
 $('#btSeguir').onclick = seguir;
