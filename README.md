@@ -20,7 +20,7 @@ Pelo terminal: `pio run -t upload`.
 
 O `platformio.ini` usa a plataforma [pioarduino](https://github.com/pioarduino/platform-espressif32), porque a oficial parou no Arduino 2.x e o firmware usa o 3.3.0. A versão está fixada.
 
-Quem usa o firmware 1.0 ou 1.1 precisa gravar o 1.2. A busca em Rede fica mais completa.
+Quem usa um firmware anterior ao 1.3 deve gravar o novo: a busca em Rede fica mais completa e Presença passa a revezar canais sem perder envios curtos. Sem ele, use Presença em um canal só.
 
 ### Luzes da placa
 
@@ -39,19 +39,31 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 
 ## 4. Ensaiar em casa
 
-1. Deixe um celular velho transmitindo com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
-2. Em **Radar**, espere uns 2 minutos e passe na frente da câmera. Quem transmite forte fica marcado, com horário e duração, mesmo depois de se calar.
-3. Em **Testes**, comece por **Presença**: deixe a placa e o tablet no cômodo, saia e entre quando ouvir três bipes. Serve para câmera que só transmite ao ver alguém. Faça 2 vezes, com seu celular fora do cômodo ou em modo avião. No fim, **Relatório > Dados brutos** salva as medições em JSON, sem endereços nem nomes de rede, para conferir com os horários do aplicativo da câmera.
-4. Se a câmera transmite o tempo todo, use **Luz**, no escuro, pelo menos 3 vezes, e depois **Controle**. Ninguém deve reagir no controle.
-5. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
-6. Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir.
-7. Repita com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
+Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu ali para escolher o canal.
+
+**Câmera que só transmite ao ver alguém**
+
+1. Feche o vídeo ao vivo no celular. Ver ao vivo faz a câmera transmitir sem parar e estraga o teste.
+2. Deixe seu celular fora do cômodo ou em modo avião, e a placa e o tablet parados no cômodo.
+3. Em **Testes > Presença**, saia e entre quando ouvir três bipes. Faça 2 vezes, em um canal só.
+4. Se ela reagir, faça **Controle > Presença**: os mesmos bipes, mas você fica fora. Ela não deve reagir.
+5. Em **Relatório > Dados brutos**, salve as medições. O arquivo não leva endereços nem nomes de rede ou de objetos. Anote os horários em que o aplicativo da câmera avisou.
+
+**Câmera que transmite o tempo todo**
+
+1. Deixe um celular velho com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
+2. No escuro, use **Luz** pelo menos 3 vezes e depois **Controle > Luz**. Ninguém deve reagir no controle.
+3. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
+
+Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
 ## Como ele decide
 
 A câmera pode ser de qualquer marca, então só o comportamento repetido leva a "indício forte": transmitir quando você entra, ou acompanhar a luz. Fabricante e respostas na rede só adiantam a busca. A falta deles nunca conta como sinal de que está limpo.
 
-Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle.
+Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Um serviço de vídeo na rede é pista, nunca conclusão.
+
+Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem perder envios curtos, a placa precisa do firmware 1.3. Com um firmware anterior, o revezamento passeia pelos 13 canais e perde quase todo envio de 1 segundo ou menos. Nesse caso o app avisa que a cobertura foi parcial.
 
 ## O que ele não vê
 

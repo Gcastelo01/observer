@@ -4,7 +4,7 @@
   Conversa com o painel (tablet ou computador) pelo cabo USB, em linhas de texto.
 
   O que ele faz:
-    SCAN  passeia pelos canais 1 a 13 e mede quanto cada aparelho Wi-Fi transmite
+    SCAN  passeia pelos canais 1 a 13, ou por uma lista, e mede quanto cada aparelho Wi-Fi transmite
     LOCK  fica parado em um canal, medindo 5 vezes por segundo
     LAN   entra no Wi-Fi do apartamento e procura serviços típicos de câmera
     LED   usa a luz colorida da placa como indicador (fica apagada no resto do tempo)
@@ -42,7 +42,7 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 #define USBIO painelUSB
 #endif
 
-static const char *VERSAO = "1.2";
+static const char *VERSAO = "1.3";
 static const int PINO_SDA = 8, PINO_SCL = 9;
 static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
@@ -219,6 +219,8 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
 static Modo modo = PARADO;
 static int canalAtual = 1, ladoAtual = 0;
 static uint32_t inicioJanela = 0, permanencia = 260;
+// Canais do passeio. Sem lista no comando SCAN, são os 13.
+static uint8_t rodaCanal[13], rodaLado[13], nRoda = 0, posRoda = 0;
 
 static void dizerModo() {
   const char *n = modo == VARRER ? "scan" : modo == FIXO ? "lock" : "idle";
@@ -687,7 +689,20 @@ static void executar(const String &l) {
     apresentar();
     dizerModo();
   } else if (c == "SCAN") {
-    escutar(VARRER, 1, 0);
+    // SCAN <canal:lado,canal:lado,...> <ms em cada canal>
+    nRoda = posRoda = 0;
+    permanencia = 260;
+    for (int i = 0; i < (int)a1.length() && nRoda < 13;) {
+      int v = a1.indexOf(',', i);
+      if (v < 0) v = a1.length();
+      String item = a1.substring(i, v);
+      int dois = item.indexOf(':'), ch = item.toInt();
+      if (ch >= 1 && ch <= 13) { rodaCanal[nRoda] = ch; rodaLado[nRoda++] = dois > 0 ? item.substring(dois + 1).toInt() : 0; }
+      i = v + 1;
+    }
+    if (!nRoda) for (; nRoda < 13; nRoda++) { rodaCanal[nRoda] = nRoda + 1; rodaLado[nRoda] = 0; }
+    else if (a2.length()) permanencia = constrain(a2.toInt(), 60, 1000);
+    escutar(VARRER, rodaCanal[0], rodaLado[0]);
   } else if (c == "LOCK") {
     int ch = a1.toInt(), lado = a2.toInt();
     if (ch >= 1 && ch <= 13) escutar(FIXO, ch, lado);
@@ -735,7 +750,8 @@ void loop() {
   if (modo == VARRER && agora - inicioJanela >= permanencia) {
     int anterior = canalAtual;
     bool valia = sintonizado;
-    sintonizar(anterior % 13 + 1, 0);
+    posRoda = (posRoda + 1) % nRoda;
+    sintonizar(rodaCanal[posRoda], rodaLado[posRoda]);
     despejar(inicioJanela, agora, anterior, valia);
     inicioJanela = millis();
   } else if (modo == FIXO && agora - inicioJanela >= JANELA_MS) {
