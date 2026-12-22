@@ -4,10 +4,12 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.hardware.usb.*;
 import android.net.*;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
@@ -81,6 +83,18 @@ public class Principal extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (esperandoPermissao) aposPermissao();
+        if (querBluetooth && !ble.ligado() && podeBluetooth()) ble.ligar();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        ble.desligar();
+    }
+
+    @Override public void onRequestPermissionsResult(int pedido, String[] p, int[] r) {
+        if (pedido != BLUETOOTH) return;
+        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) ble.ligar();
+        else { querBluetooth = false; js("bleEstado('negado')"); }
     }
 
     /** Voltar desfaz um passo no painel. No começo, só esconde o aplicativo, sem soltar a placa. */
@@ -94,6 +108,7 @@ public class Principal extends Activity {
         if (atual == this) atual = null;
         fechar();
         if (rede != null) rede.parar = true;
+        ble.desligar();
         escrita.shutdown();
         web.destroy();
         super.onDestroy();
@@ -165,6 +180,16 @@ public class Principal extends Activity {
         }.start();
     }
 
+    // ---------------------------------------------------------------- Bluetooth
+    private static final int BLUETOOTH = 2;
+    private boolean querBluetooth;
+    private final Bluetooth ble = new Bluetooth(new Bluetooth.Saida() {
+        @Override public void anuncios(String json) { js("bleDados(" + json + ")"); }   // só números e hexadecimal
+        @Override public void estado(String s) { js("bleEstado('" + s + "')"); }
+    });
+    private static String permissaoBluetooth() { return Build.VERSION.SDK_INT >= 31 ? "android.permission.BLUETOOTH_SCAN" : "android.permission.ACCESS_FINE_LOCATION"; }
+    private boolean podeBluetooth() { return checkSelfPermission(permissaoBluetooth()) == PackageManager.PERMISSION_GRANTED; }
+
     // ---------------------------------------------------------------- busca na rede em que o tablet está
     private volatile Rede rede;
     private void daRede(String json) { js("redeDados('" + Base64.encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP) + "')"); }
@@ -222,6 +247,12 @@ public class Principal extends Activity {
         }
         @JavascriptInterface public void buscarRede() {
             runOnUiThread(new Runnable() { public void run() { Principal.this.buscarRede(); } });
+        }
+        @JavascriptInterface public void bluetooth() {
+            runOnUiThread(new Runnable() { public void run() {
+                querBluetooth = true;
+                if (podeBluetooth()) ble.ligar(); else requestPermissions(new String[] { permissaoBluetooth() }, BLUETOOTH);
+            } });
         }
         @JavascriptInterface public void brilho(final boolean maximo) {
             runOnUiThread(new Runnable() { public void run() {

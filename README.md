@@ -2,9 +2,9 @@
 
 Detector de câmeras escondidas com ESP32-S3 Super Mini e um tablet Android. En Taro Adun!
 
-A placa escuta quanto cada aparelho Wi-Fi transmite. A tela do tablet pisca em uma ordem sorteada. Se o tráfego de um aparelho acompanha a luz, ele provavelmente está vendo a tela.
+A placa ouve os aparelhos Wi-Fi de 2,4 GHz, e o tablet ouve os Bluetooth. O **Radar** mostra quem está por perto, e **Localizar** leva até o objeto pela força do sinal. **Rede** pergunta a cada aparelho o que ele é, e **Olhar** guia a busca pela lente. Os testes mais longos ficam em **Avançado**.
 
-**O que já foi testado:** a escuta funcionou na placa real, com lâmpadas smart e com uma câmera Wi-Fi que só transmite ao detectar pessoas. O teste de presença só foi testado com dados simulados.
+**O que já foi testado:** a escuta funcionou na placa real, com lâmpadas smart e com uma câmera Wi-Fi que só transmite ao detectar pessoas. Bluetooth, tomada, encostar e presença só foram testados com dados simulados.
 
 ## 1. Gravar a placa
 
@@ -20,7 +20,7 @@ Pelo terminal: `pio run -t upload`.
 
 O `platformio.ini` usa a plataforma [pioarduino](https://github.com/pioarduino/platform-espressif32), porque a oficial parou no Arduino 2.x e o firmware usa o 3.3.0. A versão está fixada.
 
-Quem usa um firmware anterior ao 1.4 deve gravar o novo. Sem ele, a placa pode não perceber o vídeo de alguns aparelhos, como celulares, e perde envios curtos ao revezar canais.
+Quem usa um firmware anterior ao 1.4 deve gravar o novo. Sem ele, a placa pode não perceber alguns aparelhos, como celulares. O 1.6 também ouve o momento em que um aparelho entra na rede, o que ajuda muito o teste da tomada.
 
 ### Luzes da placa
 
@@ -45,39 +45,54 @@ Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu a
 
 1. Feche o vídeo ao vivo no celular. Ver ao vivo faz a câmera transmitir sem parar e estraga o teste.
 2. Deixe seu celular fora do cômodo ou em modo avião, e a placa e o tablet parados no cômodo.
-3. Em **Testes > Presença**, saia e entre quando ouvir três bipes. Faça 2 vezes, em um canal só.
-4. Se ela reagir, faça **Controle > Presença**: os mesmos bipes, mas você fica fora. Ela não deve reagir.
+3. Em **Avançado > Presença**, saia e entre quando ouvir três bipes. Faça 2 vezes, em um canal só.
+4. Se ela reagir, faça **Avançado > Controle > Presença**: os mesmos bipes, mas você fica fora. Ela não deve reagir.
 5. Em **Relatório > Dados brutos**, salve as medições. O arquivo não leva endereços nem nomes de rede ou de objetos. Anote os horários em que o aplicativo da câmera avisou.
 
 **Câmera que transmite o tempo todo**
 
 1. Deixe um celular velho com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
-2. No escuro, use **Luz** pelo menos 3 vezes e depois **Controle > Luz**. Ninguém deve reagir no controle.
-3. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
+2. No escuro, use **Luz** pelo menos 3 vezes e depois **Avançado > Controle > Luz**. Ninguém deve reagir no controle.
+3. Se ela reagiu à luz, escolha o aparelho em Localizar e use **Avançado > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
 
 Em **Rede**, toque em **Procurar na rede**, com o tablet no seu Wi-Fi. Compare a lista com os aparelhos que você tem em casa. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
 **Câmera que grava ao ouvir barulho**
 
 1. Ligue o alerta de som no aplicativo da câmera, se existir.
-2. Ponha o volume do tablet no máximo, sem fone nem caixa Bluetooth. Use **Testes > Som > Ouvir** para conferir.
+2. Ponha o volume do tablet no máximo, sem fone nem caixa Bluetooth. Use **Avançado > Som > Ouvir** para conferir.
 3. Toque em **Iniciar**, saia e leve o celular. A tela fica parada e mostra a hora de voltar.
 
 Os sons são imitados pelo próprio app. Uma câmera que reconhece só choro ou latido de verdade pode ignorar. Reagir mostra só que o aparelho responde a barulho, como uma caixa de som com assistente. Não reagir não diz nada.
 
+## Achar o objeto pela força do sinal
+
+1. Em **Radar**, escolha um aparelho Wi-Fi ou Bluetooth e toque em **Localizar**.
+2. Ande devagar e siga a tendência.
+3. Quando suspeitar de um objeto, use **É este objeto?**: meça no meio do cômodo e depois encostado. Se for ele, o sinal sobe 15 dB ou mais.
+4. Se você desconfia de um objeto mas não sabe qual aparelho é, use **Comparar todos**. A lista mostra quem fica muito mais forte perto dele.
+
+O Bluetooth é ouvido pelo tablet, sem a placa e sem conectar em nada. Toque em **Buscar Bluetooth também** e aceite a permissão. Muitas câmeras só anunciam por Bluetooth durante a instalação, então não aparecer ali não diz nada. No computador, só há Wi-Fi.
+
+## Este objeto tem Wi-Fi?
+
+Fica em **Avançado**. Serve para carregador, relógio ou luminária que não deveria ter Wi-Fi. Ponha a placa a menos de 1 metro, tire o objeto da tomada quando o app pedir e ligue de novo. O app procura quem se calou e voltou, e pede para repetir antes de concluir. Leva de 2 a 5 minutos.
+
+Em casas simuladas, com o firmware 1.6, ele confirmou cerca de 70% das câmeras quietas e 90% das lâmpadas. Em 3 a 4% dos testes confirmou um aparelho errado. São números de uma simulação com taxas supostas, não de casas reais. Não ver Wi-Fi nunca quer dizer limpo.
+
 ## Vistoria rápida
 
-É o caminho principal: uns 5 minutos por cômodo, pelo botão em **Radar**. A placa ouve 3 pontos enquanto você procura.
+Fica em **Avançado** e leva uns 5 minutos por cômodo. A placa ouve 3 pontos enquanto você procura.
 
 1. **Silêncio.** Luz apagada por 30 segundos. Algumas câmeras dão um clique ou acendem um brilho vermelho ao mudar para a visão noturna.
 2. **Lanterna.** Encoste a luz ao lado do olho e percorra a lista de objetos. Leve o tablet para outro canto duas vezes.
 3. **Quem está aqui.** Marque o que você conhece e localize o resto.
 
-Dá para pular entre os passos. O tempo de 5 minutos é uma meta, ainda não medida em uma casa real. Muitos aparelhos desconhecidos fazem passar disso. Os testes longos continuam em **Testes** e são opcionais.
+Dá para pular entre os passos. O tempo de 5 minutos é uma meta, ainda não medida em uma casa real. Muitos aparelhos desconhecidos fazem passar disso. Os testes longos são opcionais.
 
 ## Quem está aqui?
 
-O botão fica em **Radar** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.
+O botão fica em **Avançado** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.
 
 A comparação pode errar o cômodo, principalmente perto de paredes. Quem tem sinal parecido em dois cômodos aparece nos dois. Meça pelo menos dois cômodos.
 
@@ -113,7 +128,7 @@ Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem 
 |---|---|
 | Wi-Fi de 5 GHz | Só a busca na rede, se estiver na mesma rede e sem isolamento |
 | Cartão SD, desligada ou com fio | Só a busca visual, na aba Olhar |
-| Quieta, com Wi-Fi de 2,4 GHz ligado | "Quem está aqui?" |
+| Quieta, com Wi-Fi de 2,4 GHz ligado | "Quem está aqui?", encostar a placa ou tirar da tomada |
 | Só transmite ao ver alguém | Teste de presença |
 | Grava ao ouvir barulho | Teste de som, se o alerta estiver ligado |
 | Só manda um aviso pequeno quando vê alguém | Presença em um canal só. Chega no máximo a suspeito |
@@ -128,7 +143,7 @@ VIN no 3V3, GND no GND, SDA no GPIO 8 e SCL no GPIO 9. O sensor mede luz perto d
 
 ## Privacidade
 
-O firmware não decifra tráfego, não derruba conexões e não tenta senhas em nenhum aparelho. A senha do Wi-Fi fica só na memória da placa.
+O firmware não decifra tráfego, não derruba conexões e não tenta senhas em nenhum aparelho. A senha do Wi-Fi fica só na memória da placa. A lista de aparelhos Bluetooth some ao fechar o aplicativo e não entra nos relatórios, a não ser que ele apareça ao comparar um objeto.
 
 ## Alterar
 

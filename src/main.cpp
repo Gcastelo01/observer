@@ -44,7 +44,7 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 
 #include "confirmacoes.h"
 
-static const char *VERSAO = "1.5";
+static const char *VERSAO = "1.6";
 static const int PINO_SDA = 8, PINO_SCL = 9;
 static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
@@ -66,11 +66,18 @@ struct Rede {
   uint8_t ssid[32];
   int8_t rssi;
 };
-static const int MAX_EST = 80, MAX_REDE = 48;
+// Aparelho entrando ou saindo de uma rede. Ao ligar, até uma câmera quieta passa por isto.
+enum { PROCURA = 1, AUTENTICA = 2, ASSOCIA = 4, CHAVE = 8, SAI = 16 };
+struct Entrada {
+  uint8_t mac[6], bss[6], tipos;
+  int8_t rssi;               // 0 quando só o roteador foi ouvido
+};
+static const int MAX_EST = 80, MAX_REDE = 48, MAX_ENT = 24;
 struct Janela {
   Estacao est[MAX_EST];
   Rede rede[MAX_REDE];
-  int nEst, nRede;
+  Entrada ent[MAX_ENT];
+  int nEst, nRede, nEnt;
   uint32_t perdidas;
   uint32_t ilegiveis;        // quadros MIMO: a placa só sabe que passaram
   uint32_t ilegiveisErro;    // idem, marcados com erro pelo rádio
@@ -126,6 +133,30 @@ static Estacao *achar(Janela &j, const uint8_t *mac, const uint8_t *bss) {
   return e;
 }
 
+static void anotarEntrada(const uint8_t *mac, const uint8_t *bss, uint8_t tipo, int8_t rssi) {
+  if (mac[0] & 1) return;
+  portENTER_CRITICAL(&trava);
+  Janela &j = janelas[ativa];
+  int k = 0;
+  while (k < j.nEnt && memcmp(j.ent[k].mac, mac, 6)) k++;
+  if (k < MAX_ENT) {
+    Entrada &e = j.ent[k];
+    if (k == j.nEnt) { j.nEnt++; memset(&e, 0, sizeof(e)); memcpy(e.mac, mac, 6); }
+    if (!(bss[0] & 1)) memcpy(e.bss, bss, 6);
+    e.tipos |= tipo;
+    if (rssi && (!e.rssi || rssi > e.rssi)) e.rssi = rssi;
+  }
+  portEXIT_CRITICAL(&trava);
+}
+
+// Quadros de gerência que mostram alguém entrando ou saindo. Não guarda o nome da rede que o aparelho procura.
+static void anotarGerencia(const uint8_t *p, uint8_t sub, int8_t rssi) {
+  uint8_t tipo = sub == 0x40 ? PROCURA : sub == 0xB0 ? AUTENTICA : sub <= 0x30 ? ASSOCIA : sub == 0xA0 || sub == 0xC0 ? SAI : 0;
+  if (!tipo) return;
+  bool doRoteador = tipo != PROCURA && !memcmp(p + 10, p + 16, 6);
+  anotarEntrada(doRoteador ? p + 4 : p + 10, p + 16, tipo, doRoteador ? 0 : rssi);
+}
+
 static void anotarRede(const uint8_t *p, int len, int8_t rssi, uint8_t canalRadio) {
   if (len < 40) return;
   Rede r;
@@ -156,14 +187,17 @@ static void anotarRede(const uint8_t *p, int len, int8_t rssi, uint8_t canalRadi
 }
 
 // Block Ack, RTS e ACK vão em taxa baixa e têm endereço, mesmo quando os dados são ilegíveis para esta antena.
-static void anotarControle(const uint8_t *p, int len) {
+static void anotarControle(const uint8_t *p, int len, int8_t rssi) {
   uint32_t agora = millis();
   portENTER_CRITICAL(&trava);
   Janela &j = janelas[ativa];
   Confirmado c;
   if (p[0] == 0x94 && lerBlockAck(p, len, agora, c)) {
     Estacao *e = achar(j, c.sta, c.bss);
-    if (e) (c.sobe ? e->subC : e->desC) += c.pacotes;
+    if (e) {
+      (c.sobe ? e->subC : e->desC) += c.pacotes;
+      if (!c.sobe) { e->rssiSoma += rssi; e->rssiN++; }   // foi o aparelho que mandou esta confirmação
+    }
   } else if (p[0] == 0x94 && len >= 18 && (p[16] >> 1 & 15) == 11) {
     j.coletivas++;           // Wi-Fi 6: confirma vários aparelhos de uma vez, por um número que não diz quem são
   } else if (p[0] == 0xB4 && len >= 16 && ehBss(p + 4)) {
@@ -173,6 +207,7 @@ static void anotarControle(const uint8_t *p, int len) {
     Estacao *e = achar(j, sta, p + 4);
     uint16_t us = p[2] | p[3] << 8;
     if (e && !(us & 0x8000)) e->ar += us;
+    if (e) { e->rssiSoma += rssi; e->rssiN++; }
   } else if (p[0] == 0xD4 && len >= 10) {
     // O ACK só diz para quem é: conta se o aparelho já apareceu nesta janela.
     for (int i = 0; i < j.nEst; i++) if (!memcmp(j.est[i].mac, p + 4, 6)) { j.est[i].acks++; break; }
@@ -194,9 +229,10 @@ static void aoReceber(void *buf, wifi_promiscuous_pkt_type_t tipo) {
   if (tipo == WIFI_PKT_MGMT) {
     uint8_t sub = p[0] & 0xF0;
     if (sub == 0x80 || sub == 0x50) anotarRede(p, len - 4, q->rx_ctrl.rssi, q->rx_ctrl.channel);
+    else if (len >= 28) anotarGerencia(p, sub, q->rx_ctrl.rssi);
     return;
   }
-  if (tipo == WIFI_PKT_CTRL) { anotarControle(p, len - 4); return; }
+  if (tipo == WIFI_PKT_CTRL) { anotarControle(p, len - 4, q->rx_ctrl.rssi); return; }
   if (tipo != WIFI_PKT_DATA || len < 28) return;
   bool sobe = p[1] & 1, desce = p[1] & 2;
   if (sobe == desce) return;
@@ -204,6 +240,10 @@ static void aoReceber(void *buf, wifi_promiscuous_pkt_type_t tipo) {
   const uint8_t *bss = sobe ? p + 4 : p + 10;
   if (sta[0] & 1) return;            // multicast não é um aparelho
   bool vazio = p[0] & 0x40;          // "null data": só economia de energia
+  // Troca de chaves (EAPOL) sem cifra: só acontece quando o aparelho acaba de entrar na rede.
+  int corpo = 24 + (p[0] & 0x80 ? 2 : 0);
+  static const uint8_t EAPOL[] = {0xAA, 0xAA, 3, 0, 0, 0, 0x88, 0x8E};
+  if (!vazio && !(p[1] & 0x40) && len >= corpo + 12 && !memcmp(p + corpo, EAPOL, 8)) anotarEntrada(sta, bss, CHAVE, sobe ? q->rx_ctrl.rssi : 0);
   portENTER_CRITICAL(&trava);
   Estacao *e = achar(janelas[ativa], sta, bss);
   if (e) {
@@ -220,7 +260,7 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
   portENTER_CRITICAL(&trava);
   int cheia = ativa;
   ativa = 1 - ativa;
-  janelas[ativa].nEst = janelas[ativa].nRede = 0;
+  janelas[ativa].nEst = janelas[ativa].nRede = janelas[ativa].nEnt = 0;
   janelas[ativa].perdidas = janelas[ativa].ilegiveis = janelas[ativa].ilegiveisErro = janelas[ativa].coletivas = 0;
   portEXIT_CRITICAL(&trava);
   if (!valida) return;
@@ -253,6 +293,19 @@ static void despejar(uint32_t inicio, uint32_t fim, int canal, bool valida = tru
     fila += "\"," + String(e.subB) + "," + String(e.subN) + "," + String(e.desB) + "," + String(e.rssiN ? (int)(e.rssiSoma / e.rssiN) : 0);
     if (e.subC || e.desC || e.acks || e.ar) fila += "," + String(e.subC) + "," + String(e.desC) + "," + String(e.acks) + "," + String(e.ar);
     fila += "]";
+  }
+  fila += "]}";
+  enviar();
+  if (!j.nEnt) return;
+  // Quem entrou ou saiu de uma rede: [aparelho, rede, tipos somados, sinal]
+  fila = "{\"e\":\"j\",\"t\":" + String(fim) + ",\"ch\":" + String(canal) + ",\"d\":[";
+  for (int i = 0; i < j.nEnt; i++) {
+    Entrada &e = j.ent[i];
+    fila += i ? ",[\"" : "[\"";
+    hexa(fila, e.mac, 6);
+    fila += "\",\"";
+    hexa(fila, e.bss, 6);
+    fila += "\"," + String(e.tipos) + "," + String(e.rssi) + "]";
   }
   fila += "]}";
   enviar();
@@ -330,7 +383,7 @@ static void escutar(Modo m, int canal, int lado) {
   sintonizar(canal, lado);
   if (m == FIXO && !sintonizado) { parar(); return; }
   portENTER_CRITICAL(&trava);
-  janelas[ativa].nEst = janelas[ativa].nRede = 0;
+  janelas[ativa].nEst = janelas[ativa].nRede = janelas[ativa].nEnt = 0;
   portEXIT_CRITICAL(&trava);
   modo = m;
   inicioJanela = millis();

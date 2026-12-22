@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.detector.cameras" android:versionCode="15" android:versionName="2.3">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.detector.cameras" android:versionCode="16" android:versionName="2.4">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <!-- Só para a busca na rede local. O app não fala com a internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Bluetooth: só ouvir anúncios. No BLUETOOTH_SCAN, montar.sh troca priority por usesPermissionFlags="neverForLocation". -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:priority="65536" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application android:label="Observer" android:icon="@drawable/icone" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"

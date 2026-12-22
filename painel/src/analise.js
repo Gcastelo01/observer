@@ -345,6 +345,53 @@ const Analise = (() => {
     return r;
   }
 
-  return { RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  // ---------------------------------------------------------------- este objeto tem Wi-Fi?
+  // Uma escuta: { canais: { canal: [segundos em que foi ouvido] }, quem: { mac: { ch, s: [segundos em que falou], r: maior sinal, j: tipos de entrada, rede } } }
+  const ENTROU = 2 | 4 | 8, PERTO = -55, LONGE = -75;
+  // Quem se cala com o objeto desligado e volta quando ele religa. "como" diz por que o silêncio e a volta significam algo.
+  function tomada({ antes, sem, depois }) {
+    const l = [];
+    for (const [mac, d] of Object.entries(depois.quem)) {
+      const a = antes.quem[mac], ouviu = (sem.canais[d.ch] || []).length;
+      if (!ouviu || sem.quem[mac]) continue;
+      // Quem falava em metade dos segundos dificilmente ficaria quieto por 15 s à toa. Quem quase não falava, sim.
+      const na = (antes.canais[d.ch] || []).length, fala = a ? (a.s.length + .5) / (na + 1) : 0, acaso = Math.pow(1 - Math.min(1, fala), ouviu), r = d.r || a?.r || 0;
+      const como = d.j & ENTROU ? 'entrou' : a && acaso < .05 ? (d.rede ? 'rede' : 'sumiu') : r && r >= PERTO ? (d.rede ? 'rede' : 'novo') : '';
+      if (como) l.push({ mac, ch: d.ch, r, como, acaso, rede: !!d.rede, demora: d.s[0] });
+    }
+    return l.sort((x, y) => (y.r || -99) - (x.r || -99));
+  }
+  // Uma coincidência acontece. Duas, no ritmo em que a pessoa desliga e religa, é raro. Sinal fraco pode ser do vizinho.
+  // Quem só apareceu, sem se ver a entrada na rede, pode ser um aparelho quieto que falou na hora: sozinho não confirma.
+  const ACASO = { entrou: .03, novo: .5, rede: .03 };
+  function somarTomada(rodadas) {
+    const cada = rodadas.map(tomada), l = [];
+    for (const mac of new Set(cada.flat().map(x => x.mac))) {
+      const vs = cada.map(c => c.find(y => y.mac === mac)).filter(Boolean), n = vs.length, x = vs.at(-1), r = Math.max(...vs.map(y => y.r || -99));
+      // Faltou em uma rodada em que o canal dele foi ouvido: não acompanha a tomada.
+      const faltou = rodadas.filter((o, i) => o.depois.canais[x.ch] && !cada[i].some(y => y.mac === mac)).length;
+      const p = vs.reduce((p, y) => p * (y.como === 'sumiu' ? Math.max(.01, y.acaso) : ACASO[y.como]), 1);
+      l.push({ ...x, r: r > -99 ? r : 0, como: (vs.find(y => y.como === 'entrou') || vs.find(y => y.como === 'sumiu') || x).como, n, p, v: faltou ? 'nao' : n > 1 && r >= LONGE && p < .01 ? 'sim' : 'talvez' });
+    }
+    const o = { sim: 0, talvez: 1, nao: 2 };
+    return l.sort((x, y) => o[x.v] - o[y.v] || y.rede - x.rede || y.n - x.n || (x.como === 'novo') - (y.como === 'novo') || (y.r || -99) - (x.r || -99));
+  }
+  // Depois de cada rodada: o canal de quem falta confirmar, ou nada se já dá para concluir.
+  const faltaTomada = rodadas => { const l = somarTomada(rodadas); return rodadas.length >= 3 || !l.length || l[0].v !== 'talvez' ? 0 : l[0].ch; };
+  // Encostada no objeto, a placa ouve o rádio dele muito mais forte que no meio do cômodo. Os outros mudam pouco.
+  // Bluetooth transmite mais fraco que Wi-Fi: cerca de 12 dB de diferença, uma suposição.
+  const BLE = 12;
+  const juntoDe = (sobe, r, ble) => sobe >= 15 && r + (ble ? BLE : 0) >= -45 ? 'sim' : sobe >= 10 && r + (ble ? BLE : 0) >= -55 ? 'talvez' : '';
+  function encostar({ longe, perto }) {
+    const l = [];
+    for (const [mac, d] of Object.entries(perto.quem)) {
+      const a = longe.quem[mac], sobe = a?.r && d.r ? d.r - a.r : null;
+      const v = !d.r ? '' : juntoDe(sobe, d.r, d.ble) || (sobe == null && d.r + (d.ble ? BLE : 0) >= -40 ? 'talvez' : '');
+      if (v) l.push({ mac, ch: d.ch, r: d.r, longe: a?.r || 0, sobe, v, rede: !!d.rede, como: 'perto' });
+    }
+    return l.sort((x, y) => (x.v !== 'sim') - (y.v !== 'sim') || y.r - x.r);
+  }
+
+  return { BLE, juntoDe, tomada, somarTomada, faltaTomada, encostar, RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
