@@ -7,12 +7,13 @@
     SCAN  passeia pelos canais 1 a 13 e mede quanto cada aparelho Wi-Fi transmite
     LOCK  fica parado em um canal, medindo 5 vezes por segundo
     LAN   entra no Wi-Fi do apartamento e procura serviços típicos de câmera
+    LED   usa a luz colorida da placa como indicador (fica apagada no resto do tempo)
     TOF   lê o sensor VL53L0X, se houver um ligado (opcional)
 
   Ele só escuta tamanhos e endereços dos pacotes. Não decifra conteúdo,
   não derruba conexões e não tenta senhas em nenhum aparelho.
 
-  Arduino IDE: placa "ESP32S3 Dev Module". As outras opções podem ficar no padrão.
+  PlatformIO: as opções da placa estão no platformio.ini, na raiz do repositório.
   VL53L0X (opcional): VIN->3V3, GND->GND, SDA->GPIO8, SCL->GPIO9.
 */
 #include <Arduino.h>
@@ -25,13 +26,13 @@
 #include <esp_netif_net_stack.h>
 #include <lwip/etharp.h>
 #include <lwip/sockets.h>
-#include "VL53L0X.h"
+#include <VL53L0X.h>
 
 #if !defined(CONFIG_IDF_TARGET_ESP32S3)
-#error "Escolha a placa ESP32S3 Dev Module em Ferramentas > Placa."
+#error "Este firmware é só para ESP32-S3. Confira a opção board no platformio.ini."
 #endif
 #if !ARDUINO_USB_MODE
-#error "Em Ferramentas > USB Mode, escolha 'Hardware CDC and JTAG'."
+#error "Use -DARDUINO_USB_MODE=1 no platformio.ini."
 #endif
 #if ARDUINO_USB_CDC_ON_BOOT
 #define USBIO Serial
@@ -40,8 +41,9 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 #define USBIO painelUSB
 #endif
 
-static const char *VERSAO = "1.0";
+static const char *VERSAO = "1.1";
 static const int PINO_SDA = 8, PINO_SCL = 9;
+static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
 
 // ---------------------------------------------------------------- tipos
@@ -231,7 +233,31 @@ static void sintonizar(int canal, int lado) {
   ladoAtual = lado;
 }
 
+// A luz colorida guarda a última cor recebida, então precisa ser apagada de propósito.
+// Fica apagada por padrão para não iluminar o cômodo durante os testes.
+static uint8_t ledR, ledG, ledB;
+static uint32_t ledPeriodo = 0, ledPedido = 0;
+static bool ledAceso = false;
+
+static void luz(uint8_t r, uint8_t g, uint8_t b) {
+  rgbLedWrite(PINO_LED, r, g, b);
+  ledAceso = r || g || b;
+}
+static void apagarLuz() {
+  ledR = ledG = ledB = 0;
+  luz(0, 0, 0);
+}
+static void cuidarLuz() {
+  if (!ledR && !ledG && !ledB) return;
+  uint32_t agora = millis();
+  // Sem pedido novo do painel em 3 s (cabo solto, app fechado), apaga sozinha.
+  if (agora - ledPedido > 3000) { apagarLuz(); return; }
+  bool aceso = !ledPeriodo || agora % ledPeriodo < ledPeriodo / 2;
+  if (aceso != ledAceso) aceso ? luz(ledR, ledG, ledB) : luz(0, 0, 0);
+}
+
 static void escutar(Modo m, int canal, int lado) {
+  apagarLuz();
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
   wifi_country_t pais = {};
@@ -625,6 +651,14 @@ static void executar(const String &l) {
     parar();
   } else if (c == "LAN") {
     buscarNaRede(a1, a2);
+  } else if (c == "LED") {
+    // LED <rrggbb> <período da piscada em ms, 0 = contínua>
+    uint32_t cor = strtoul(a1.c_str(), nullptr, 16);
+    ledR = cor >> 16; ledG = cor >> 8; ledB = cor;
+    ledPeriodo = a2.toInt();
+    ledPedido = millis();
+    if (!cor) apagarLuz();
+    else if (ledAceso) luz(ledR, ledG, ledB);
   } else if (c == "TOF") {
     if (!temTof) { aviso("err", "VL53L0X nao encontrado"); return; }
     bool ligar = a1 == "1";
@@ -635,6 +669,7 @@ static void executar(const String &l) {
 }
 
 void setup() {
+  apagarLuz();
   USBIO.setRxBufferSize(1024);
   USBIO.setTxBufferSize(16384);
   USBIO.begin(115200);
@@ -661,6 +696,7 @@ void loop() {
     despejar(inicioJanela, agora, canalAtual);
     inicioJanela = agora;
   }
+  cuidarLuz();
   lerTof();
   delay(1);
 }

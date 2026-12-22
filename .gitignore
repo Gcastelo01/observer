@@ -1,2 +1,5 @@
 chave.jks
 *.idsig
+.pio/
+.vscode/*
+!.vscode/extensions.json

@@ -10,7 +10,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%}
-body{background:radial-gradient(90% 60% at 60% -10%,#12264a 0,transparent 70%),var(--fundo);color:var(--tinta);font:16px/1.5 Roboto,"Segoe UI",system-ui,sans-serif;display:grid;grid-template:auto 1fr/216px minmax(0,1fr);overflow:hidden}
+body{background:radial-gradient(90% 60% at 60% -10%,#12264a 0,transparent 70%),var(--fundo);color:var(--tinta);font:16px/1.5 Roboto,"Segoe UI",system-ui,sans-serif;display:grid;grid-template:auto auto 1fr/minmax(0,1fr);overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--foco);outline-offset:2px}
@@ -31,13 +31,6 @@ select,input[type=text],input[type=password],textarea{min-height:44px;padding:8p
 .estado{display:flex;align-items:center;gap:8px;color:var(--tinta2);font-size:14px}
 .ponto{width:10px;height:10px;border-radius:50%;background:var(--eixo);flex:none}
 .ponto.on{background:var(--bom)}.ponto.demo{background:var(--aviso)}
-nav{border-right:1px solid var(--linha);padding:14px 10px;display:flex;flex-direction:column;gap:4px;overflow:auto}
-nav button{display:grid;grid-template-columns:28px 1fr;align-items:center;text-align:left;gap:8px;min-height:56px;padding:8px 10px;border:0;border-radius:var(--r);background:none;color:var(--tinta2)}
-nav button b{display:block;color:var(--tinta);font-weight:500;line-height:1.25}
-nav button small{display:block;font-size:12.5px;line-height:1.3}
-nav button i{font-style:normal;font-size:20px;text-align:center}
-nav button[aria-current=page]{background:var(--sup2)}
-nav button[aria-current=page] i{color:var(--foco)}
 main{overflow:auto;padding:22px 26px 48px}
 main>section{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
 .topo{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
@@ -52,9 +45,16 @@ main>section{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;g
 .stats div b{display:block;font-size:28px;font-weight:600;line-height:1.15}
 .stats div span{color:var(--tinta2);font-size:14px}
 .tab{overflow-x:auto;background:var(--sup);border-radius:var(--r)}
-.lin,.cab{display:grid;grid-template-columns:minmax(180px,2.2fr) 92px 132px 112px 122px;gap:14px;align-items:center;padding:10px 16px;min-width:730px}
-.cab{color:var(--tinta2);font-size:13px;border-bottom:1px solid var(--linha)}
+#cabecalho,.lin{display:grid;grid-template-columns:minmax(170px,1.7fr) minmax(86px,.8fr) 104px 96px 112px;gap:14px;align-items:center;padding:10px 16px;min-width:660px}
+#cabecalho{padding-block:2px;border-bottom:1px solid var(--linha)}
+#cabecalho button{min-height:44px;padding:0;border:0;background:none;color:var(--tinta2);font-size:14px;text-align:left;white-space:nowrap}
+#cabecalho button.ativo{color:var(--tinta);font-weight:600}
+#cabecalho i{font-style:normal;font-size:11px;color:var(--foco)}
 .lin{width:100%;border:0;border-bottom:1px solid var(--linha);background:none;text-align:left}
+.lin.sumiu{opacity:.5}
+.lin .rd{font-size:14px;color:var(--tinta2);overflow-wrap:anywhere}
+.lin .chips{display:grid;gap:2px}.lin .chips b{color:var(--tinta);font-weight:500}
+.novo{font-style:normal;font-size:12px;font-weight:600;color:var(--foco-t);background:var(--foco);padding:1px 7px;margin-left:4px}
 .lin:hover{background:var(--sup2)}
 .lin:last-child{border-bottom:0}
 .lin .nome{font-weight:500;overflow-wrap:anywhere}
@@ -90,14 +90,11 @@ label.campo input,label.campo select{color:var(--tinta);font-size:16px;width:100
 #estimulo .info button{background:none;border:1px solid #777;border-radius:8px;min-height:44px;padding:0 14px}
 dialog{background:var(--sup);color:var(--tinta);border:1px solid var(--eixo);border-radius:14px;max-width:520px;padding:22px}
 dialog::backdrop{background:#000a}
-@media(max-width:860px){body{grid-template:auto auto 1fr/minmax(0,1fr)}nav{grid-column:1;flex-direction:row;border-right:0;border-bottom:1px solid var(--linha);padding:6px 10px}nav button{min-width:118px;min-height:48px}nav button small{display:none}main{padding:16px}header{flex-wrap:wrap;padding:8px 16px}.gigante{font-size:68px}}
 /* Tema: placas chanfradas com friso dourado e energia psiônica azul. */
 .cx,.tab,.nota,dialog{border-radius:0;clip-path:polygon(var(--corte) 0,100% 0,100% calc(100% - var(--corte)),calc(100% - var(--corte)) 100%,0 100%,0 var(--corte))}
 .cx,.tab{background:linear-gradient(90deg,var(--ouro),transparent 45%) 0 0/100% 1px no-repeat,var(--sup)}
 .bt{border-radius:0;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
 .bt:focus-visible{outline:0;box-shadow:inset 0 0 0 3px var(--tinta)}
-nav button{border-radius:0;border-left:2px solid transparent}
-nav button[aria-current=page]{border-left-color:var(--ouro);background:linear-gradient(90deg,var(--sup2),transparent)}
 select,input[type=text],input[type=password],textarea{border-radius:2px}
 h1{color:#f0dba6}
 header>strong{display:flex;align-items:center;gap:10px;font-size:20px;letter-spacing:.04em;color:#f0dba6}
@@ -113,73 +110,208 @@ body.scan .obs .corpo{animation:flutua 3.4s ease-in-out infinite}
 .vazio{display:grid;justify-items:center;gap:12px;text-align:center;padding:36px 18px}
 .vazio .obs{width:132px;height:132px}
 @media(prefers-reduced-motion:reduce){.obs *{animation:none!important}}
+#btInicio{display:flex;align-items:center;gap:10px;margin-right:auto;border:0;background:none;padding:0 8px 0 0;min-height:44px;font-size:20px;font-weight:600;letter-spacing:.04em;color:#f0dba6}
+.heroi{display:grid;grid-template-columns:200px 1fr;gap:28px;align-items:center;padding:10px 0 8px}
+.heroi .obs{width:200px;height:200px}
+.heroi h1{font-size:34px}.heroi p{color:var(--tinta2);max-width:56ch;margin:8px 0 18px;font-size:17px}
+.heroi .bt{min-height:52px;font-size:17px;padding:0 24px}
+#cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.cartao{display:grid;gap:5px;justify-items:start;text-align:left;padding:16px 18px;border:0;border-top:2px solid var(--linha);background:var(--sup);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);font-size:14px}
+.cartao:hover{background:var(--sup2)}.cartao.aqui{border-top-color:var(--foco)}
+.cartao:focus-visible,.lin:focus-visible{outline-offset:-3px}
+.cartao b{font-size:19px;font-weight:600}
+.gemas{display:inline-flex;gap:6px;min-height:16px}
+.gemas i{width:14px;height:16px;background:var(--eixo);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}.gemas i.ok{background:var(--ouro)}
+.fato{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:9px 0;border-top:1px solid var(--linha);font-size:15px}
+.fato>span:last-child{text-align:right;overflow-wrap:anywhere}
+.fato.toque{width:100%;border-width:1px 0 0;background:none;text-align:left;min-height:56px}
+.medida{width:130px}
+.sondagem{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:18px;align-items:start}
+.radar{position:relative}
+.radar svg.tela{width:100%;height:auto}
+.radar .giro{transform-origin:180px 180px;visibility:hidden}
+body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+.alvo{cursor:pointer;transition:transform .9s ease-out}
+.alvo .marca{fill:var(--azul);stroke:var(--fundo);stroke-width:2}
+.alvo[data-n=forte] .marca{fill:var(--critico)}.alvo[data-n=suspeito] .marca{fill:var(--aviso)}.alvo[data-n=meu] .marca{fill:var(--eixo)}
+.alvo.sumiu{opacity:.35}.alvo:focus-visible{outline:2px solid var(--foco)}
+.filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--eixo)}
+.seg button{min-height:42px;padding:0 14px;border:0;background:none;color:var(--tinta2)}
+.seg button+button{border-left:1px solid var(--linha)}
+.seg button[aria-pressed=true]{background:var(--sup2);color:var(--tinta);box-shadow:inset 0 -3px var(--foco)}
+.seg span{font-variant-numeric:tabular-nums;color:var(--tinta2);margin-left:4px}
+#gaveta{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
+#gaveta[open]{animation:entra .22s ease-out}
+@keyframes entra{from{transform:translateX(60px);opacity:0}}
+#gaveta h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
+#gaveta .acoes{margin-top:14px}
+.gtopo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.gtopo h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere}
+.canais{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.canal{display:grid;gap:2px;justify-items:start;text-align:left;min-width:132px;padding:10px 14px;border:1px solid var(--eixo);background:var(--sup2);color:var(--tinta2);font-size:14px}
+.canal b{color:var(--tinta);font-size:16px}.canal[aria-checked=true]{border-color:var(--foco);box-shadow:inset 0 0 0 1px var(--foco)}
+.provas{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.provas .cx{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.provas .bt{margin-top:auto}.provas p{font-size:15px}
+.termo{position:relative;height:12px;margin:18px 0 6px;background:linear-gradient(90deg,#1757ac,#338ced 45%,#e76624 80%,#dc3c3d)}
+.termo i{position:absolute;top:-7px;width:4px;height:26px;margin-left:-2px;background:var(--tinta);box-shadow:0 0 0 2px var(--sup);transition:left .6s}
+@media(max-width:1020px){.sondagem{grid-template-columns:minmax(0,1fr)}.radar{max-width:420px;width:100%;margin:0 auto}}
+@media(max-width:860px){main{padding:16px 16px 36px}header{flex-wrap:wrap;padding:8px 16px}#abas{justify-content:flex-start}#abas button{padding:0 14px}.gigante{font-size:68px}.heroi{grid-template-columns:110px 1fr;gap:16px}.heroi .obs{width:110px;height:110px}.heroi h1{font-size:26px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.olho{fill:var(--eixo);transition:fill .4s}body.on .olho{fill:var(--foco)}body.demo .olho{fill:var(--aviso)}
+#tutorial .olho,#transmissao .olho{fill:var(--foco)}
+body.on .heroi .obs,body.demo .heroi .obs{filter:drop-shadow(0 0 22px #5fd4f455)}
+/* Console de comando, como a barra inferior do jogo */
+header{border-bottom:0;background:linear-gradient(90deg,transparent,var(--ouro) 12%,#ffe9ae 50%,var(--ouro) 88%,transparent) bottom/100% 1px no-repeat,linear-gradient(#142240,#0b1426)}
+#recursos{display:flex;gap:18px;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+#recursos span{display:flex;align-items:center;gap:6px}#recursos svg{width:20px;height:20px}
+#recursos small{font-weight:400;font-size:13px;color:var(--tinta2)}
+.heroi{position:relative;isolation:isolate;padding:22px 0}
+.cena{position:absolute;right:-26px;bottom:0;width:min(560px,60%);height:100%;z-index:-1;-webkit-mask-image:linear-gradient(90deg,transparent,#000 45%);mask-image:linear-gradient(90deg,transparent,#000 45%)}
+.cartao{grid-template-columns:58px 1fr;align-items:center;padding:14px 14px 14px 10px;gap:8px}
+#cartoes{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.cartao .txt{display:grid;gap:3px;justify-items:start}
+.pylon svg{width:58px;height:62px;overflow:visible}.pylon.cheio svg{filter:drop-shadow(0 0 8px #5fd4f4aa)}
+#transmissao{position:fixed;z-index:8;right:22px;bottom:84px;max-width:min(520px,calc(100vw - 32px));display:flex;align-items:center;gap:12px;padding:12px 14px;background:linear-gradient(90deg,var(--ouro),transparent 60%) 0 0/100% 1px no-repeat,#13213c;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);animation:entra .25s ease-out}
+#transmissao .obs{width:52px;height:52px}#transmissao p{flex:1}#transmissao .bt{padding:0 14px}
+#tutorial{position:fixed;inset:0;z-index:20}
+#tutFoco{position:absolute;box-shadow:0 0 0 9999px #03060ddb;outline:2px solid var(--foco);outline-offset:3px;transition:all .35s ease-out}
+#tutCaixa{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);width:min(780px,calc(100% - 28px));display:grid;grid-template-columns:132px 1fr;gap:20px;padding:18px 22px;background:linear-gradient(90deg,transparent,var(--ouro) 15%,#ffe9ae 50%,var(--ouro) 85%,transparent) 0 0/100% 2px no-repeat,linear-gradient(#1a2b4d,#0d1830);clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%,0 18px)}
+#tutCaixa.alto{bottom:auto;top:18px}
+.retrato{position:relative;height:132px;background:radial-gradient(#23406f,#070d1b 75%);border:1px solid var(--ouro);display:grid;place-items:center;overflow:hidden}
+.retrato .obs{width:104px;height:104px}.retrato .iris{animation:varre 4s ease-in-out infinite}
+.retrato::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0004 0 1px,transparent 1px 4px)}
+#tutTitulo{font-size:20px;color:#f0dba6;margin-bottom:4px}#tutTexto{font-size:17px;min-height:4.5em}
+#tutCaixa .acoes{margin-top:12px}#tutConta{margin-right:auto;color:var(--tinta2);font-size:14px}
+@media(max-width:860px){.cena{opacity:.35;width:80%}#recursos small{display:none}#tutCaixa{grid-template-columns:84px 1fr;gap:14px;padding:16px}.retrato{height:84px}.retrato .obs{width:66px;height:66px}}
+header .estado{white-space:nowrap}
+#abas{display:flex;justify-content:center;border-bottom:1px solid var(--linha);overflow-x:auto;padding:0 12px}
+#abas button{display:flex;align-items:center;gap:9px;min-height:54px;padding:0 20px;border:0;background:none;color:var(--tinta2);white-space:nowrap}
+#abas svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#abas button:hover{color:var(--tinta)}
+#abas [aria-current]{color:var(--tinta);font-weight:600;box-shadow:inset 0 -3px var(--foco);background:linear-gradient(0deg,#5fd4f41f,transparent)}#abas [aria-current] svg{stroke:var(--foco)}
+#abas button:focus-visible{outline-offset:-4px}
+.pilha{display:flex;flex-direction:column;gap:16px}
+.tit{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap}.tit>p{color:var(--tinta2)}
+.saiba{display:contents}
+.saiba summary{list-style:none;cursor:pointer;width:44px;height:44px;margin:-8px 0;display:grid;place-items:center;flex:none;color:var(--foco);font-weight:600}
+.saiba summary::-webkit-details-marker{display:none}
+.saiba summary::before{content:"";position:absolute;width:26px;height:26px;border:1px solid var(--foco);border-radius:50%}
+.saiba summary{position:relative}.saiba[open] summary{color:var(--foco-t);isolation:isolate}.saiba[open] summary::before{background:var(--foco);z-index:-1}
+.saiba>p{flex-basis:100%;max-width:70ch;font-size:15px;color:var(--tinta2);padding:2px 0 4px}
+.saiba::details-content{display:contents}.saiba:not([open])::details-content{display:none}
+.canais{margin:0}.alerta-luz{font-size:14px!important;border-left:3px solid var(--aviso);padding-left:10px}
+.provas .cx .tit{width:100%;justify-content:space-between}
+div.check{flex-wrap:wrap;gap:0;align-items:center;justify-content:space-between}div.check label{display:flex;gap:12px;flex:1;align-items:center;min-height:40px;cursor:pointer}
+#tutTexto{min-height:3em}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="observer" viewBox="0 0 96 96">
-  <g class="corpo"><path d="M48 6 57 27 48 33 39 27Z" fill="#e2c477"/><path d="M8 44 30 30 37 38 31 50 14 57Z" fill="#c8a552"/><path d="M88 44 66 30 59 38 65 50 82 57Z" fill="#a98638"/>
-  <path d="M34 62 48 90 62 62 48 70Z" fill="#8f7130"/><path d="M14 57 31 50 36 60 26 74Z" fill="#7d622a"/><path d="M82 57 65 50 60 60 70 74Z" fill="#6b5323"/>
-  <path d="M48 27 66 38 66 56 48 67 30 56 30 38Z" fill="#16233c" stroke="#e2c477" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M33 47Q48 32 63 47 48 62 33 47Z" fill="#050912"/><g class="iris"><circle class="olho" cx="48" cy="47" r="6.5"/><circle cx="50" cy="45" r="1.8" fill="#fff" opacity=".85"/></g></g></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="ouroG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9ae"/><stop offset=".45" stop-color="#d3a748"/><stop offset="1" stop-color="#7a581c"/></linearGradient>
+  <linearGradient id="ouroE" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c0933a"/><stop offset="1" stop-color="#553c13"/></linearGradient>
+  <radialGradient id="casco"><stop offset="0" stop-color="#2b4470"/><stop offset=".7" stop-color="#101d36"/><stop offset="1" stop-color="#050a16"/></radialGradient>
+  <g id="asa"><path d="M64 34C72 20 85 20 94 33 87 31 81 33 76 39 73 36 69 35 64 34Z" fill="url(#ouroG)"/><path d="M70 43C80 37 90 42 93 55 87 50 81 50 74 56 74 51 73 47 70 43Z" fill="url(#ouroE)"/>
+    <path d="M69 58C77 57 82 62 82 72 77 67 72 66 65 69 67 66 69 62 69 58Z" fill="url(#ouroE)"/><path d="M62 67C62 79 57 88 51 94 53 85 52 79 49 73 54 73 59 71 62 67Z" fill="url(#ouroG)"/>
+    <path d="M78 29 84 26 83 31Z" class="olho"/><path d="M80 45 86 46 82 48Z" class="olho"/></g></defs>
+  <symbol id="observer" viewBox="0 0 96 96"><g class="corpo"><use href="#asa"/><use href="#asa" transform="matrix(-1 0 0 1 96 0)"/>
+  <path d="M48 3C55 11 59 19 58 29L48 24 38 29C37 19 41 11 48 3Z" fill="url(#ouroG)"/><path d="M48 9 51 19 48 22 45 19Z" class="olho"/>
+  <circle cx="48" cy="48" r="25" fill="url(#ouroG)"/><circle cx="48" cy="48" r="21.5" fill="url(#casco)" stroke="#3a2a0c" stroke-width="1.5"/>
+  <path d="M30 40C35 30 61 30 66 40 60 36 36 36 30 40Z" fill="url(#ouroE)"/>
+  <g class="iris"><circle class="olho" cx="48" cy="50" r="14" opacity=".28"/><circle class="olho" cx="48" cy="50" r="9.5"/><circle cx="48" cy="50" r="5" fill="#fff" opacity=".6"/><circle cx="51.5" cy="46.5" r="2.2" fill="#fff"/></g></g></symbol></svg>
 <header>
-  <strong><svg class="obs" id="emblema" aria-hidden="true"></svg>Observer</strong>
+  <button id="btInicio"><svg class="obs" id="emblema" aria-hidden="true"></svg>Observer</button>
+  <div id="recursos" role="group" hidden>
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2 13 8 10 22 4 18Z" fill="#5fc9f4"/><path d="M8 2 13 8 9 11Z" fill="#c9f3ff"/><path d="M16 7 21 12 18 22 12 21Z" fill="#2f8fd0"/><path d="M16 7 21 12 17 14Z" fill="#9fe2ff"/></svg><b id="rAp"></b><small>aparelhos</small></span>
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C15 6 20 8 20 14A8 8 0 0 1 4 14C4 10 8 9 9 5 10 8 12 6 12 2Z" fill="#3fbf6a"/><path d="M12 10C14 12 16 13 16 16A4 4 0 0 1 8 16C8 14 11 13 12 10Z" fill="#b7ffcb"/></svg><b id="rRd"></b><small>redes</small></span>
+    <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 2 22 12 12 22 2 12Z" fill="none" stroke="#fbb315" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="#fbb315"/></svg><b id="rSu"></b><small>suspeitos</small></span></div>
   <label class="estado">Cômodo <select id="comodo" aria-label="Cômodo atual"></select></label>
   <span class="estado" role="status"><i class="ponto" id="luz"></i><span id="ligacao">Placa desconectada</span></span>
+  <button class="bt" id="btTutorial">Tutorial</button>
   <button class="bt" id="btDemo">Demonstração</button>
   <button class="bt p" id="btConectar">Conectar placa</button>
 </header>
-<nav id="menu" aria-label="Etapas"></nav>
+<nav id="abas" aria-label="Ferramentas"></nav>
 <main>
   <div id="alerta" class="nota erro" hidden style="max-width:1180px;margin:0 auto 16px"></div>
 
   <section data-tela="escutar">
-    <div class="topo"><div><h1>Escutar</h1><p>Deixe rodar por uns 2 minutos em cada cômodo. Câmeras costumam enviar muito e receber pouco. Toque em um aparelho para ver mais opções.</p></div>
-      <div class="acoes"><button class="bt p" id="btVarrer">Começar a escutar</button></div></div>
-    <div class="stats num" id="stats"></div>
-    <div id="apsSuspeitos"></div>
-    <div class="tab"><div class="cab"><span>Aparelho</span><span>Enviando</span><span>Último minuto</span><span>Sinal</span><span>Avaliação</span></div><div id="lista"></div></div>
-    <p class="sec">Só aparece aqui o que transmite por Wi-Fi de 2,4 GHz. Câmera em 5 GHz, com cartão SD ou com fio não aparece nesta lista.</p>
+    <div class="heroi" id="semPlaca"><svg class="obs" id="iniEmblema" aria-hidden="true"></svg>
+      <svg class="cena" viewBox="0 0 560 250" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+        <g stroke="#2f5f9c" stroke-opacity=".5" fill="none"><path d="M0 212H560M0 225H560M0 244H560"/><path d="M300 200 60 250M320 200 180 250M340 200 290 250M360 200 400 250M380 200 510 250M400 200 620 250"/></g>
+        <g fill="#cfe6ff"><circle cx="150" cy="40" r="1.2"/><circle cx="230" cy="22" r="1"/><circle cx="300" cy="60" r="1.4"/><circle cx="480" cy="30" r="1.2"/><circle cx="530" cy="80" r="1"/><circle cx="410" cy="16" r="1"/><circle cx="190" cy="92" r="1"/></g>
+        <ellipse cx="372" cy="208" rx="150" ry="15" fill="#5fd4f4" opacity=".16"/>
+        <g><path d="M262 206 292 168H452L482 206Z" fill="url(#ouroE)"/><path d="M292 168 316 128H428L452 168Z" fill="url(#ouroG)"/><path d="M316 128 340 92H404L428 128Z" fill="url(#ouroE)"/>
+          <path d="M352 206V176Q372 152 392 176V206Z" fill="#0a1a34"/><path d="M360 206V180Q372 166 384 180V206Z" fill="#5fd4f4" opacity=".75"/>
+          <path d="M372 34 388 70 372 104 356 70Z" fill="#5fd4f4"/><path d="M372 34 388 70 372 76Z" fill="#d6f7ff"/><path d="M372 76 388 70 372 104Z" fill="#2f9fd0"/>
+          <path d="M262 206C244 160 262 110 306 84 286 122 286 160 300 206Z" fill="url(#ouroG)"/><path d="M482 206C500 160 482 110 438 84 458 122 458 160 444 206Z" fill="url(#ouroG)"/>
+          <path d="M276 160 282 140 288 160 282 176ZM468 160 462 140 456 160 462 176Z" fill="#5fd4f4"/></g>
+        <g id="pyl"><ellipse cx="205" cy="214" rx="26" ry="6" fill="#5fd4f4" opacity=".25"/><path d="M205 130 219 166 205 208 191 166Z" fill="#5fd4f4"/><path d="M205 130 219 166 205 172Z" fill="#d6f7ff"/><path d="M205 172 219 166 205 208Z" fill="#2f9fd0"/><path d="M178 180C180 162 190 157 195 156L194 164C189 167 186 172 186 180 191 188 219 188 224 180 224 172 221 167 216 164L215 156C220 157 230 162 232 180 224 197 186 197 178 180Z" fill="url(#ouroG)"/></g>
+        <use href="#pyl" transform="translate(330 24) scale(.86)"/></svg>
+      <div><h1>Conecte a placa</h1><p>Precisamos de mais pylons! Ligue o cabo USB e o radar começa sozinho.</p><div class="acoes"><button class="bt p" id="iniIr">Conectar placa</button><button class="bt" id="iniDemo">Demonstração</button><button class="bt" id="iniTut">Tutorial rápido</button></div></div></div>
+    <div id="comPlaca" class="pilha">
+    <p id="iniFw" class="nota" hidden>Grave o firmware 1.1 para apagar a luz colorida da placa nos testes.</p>
+    <div id="apsSuspeitos" style="display:grid;gap:8px"></div>
+    <div class="sondagem">
+      <div class="radar">
+        <svg class="tela" viewBox="0 0 360 360" role="group" aria-label="Radar de força do sinal">
+          <defs><linearGradient id="feixe" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5fd4f4" stop-opacity="0"/><stop offset="1" stop-color="#5fd4f4" stop-opacity=".32"/></linearGradient></defs>
+          <circle cx="180" cy="180" r="172" fill="#0b1424" stroke="#c8a552" stroke-opacity=".6"/>
+          <circle cx="180" cy="180" r="99" fill="none" stroke="#26354f"/><circle cx="180" cy="180" r="66" fill="none" stroke="#26354f"/><circle cx="180" cy="180" r="136" fill="none" stroke="#26354f"/>
+          <path class="giro" d="M180 180 81 39.3A172 172 0 0 1 180 8Z" fill="url(#feixe)"/>
+          <g fill="#a3b3d0" font-size="11" text-anchor="middle"><text x="180" y="127">perto</text><text x="180" y="94">neste cômodo</text><text x="180" y="57">ao lado</text><text x="180" y="24">longe</text></g>
+          <g id="radarCentro"></g><g id="alvos"></g>
+        </svg>
+        <p class="sec" style="font-size:14px">Mais perto do centro, sinal mais forte. O ângulo não indica direção.</p>
+        <p class="sec" id="suaPlaca" style="font-size:14px" hidden></p>
+      </div>
+      <div>
+        <div class="filtros"><select id="fRede" aria-label="Filtrar por rede"></select>
+          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><button class="bt" id="btVarrer" style="margin-left:auto">Pausar</button></div>
+        <div class="tab"><div id="cabecalho"></div><div id="lista"></div><div class="vazio" id="listaVazia"></div></div>
+      </div>
+    </div>
+    <p class="sec">Não mostra câmeras em 5 GHz, com fio ou com cartão SD.</p>
+    </div>
   </section>
 
   <section data-tela="provocar" hidden>
-    <div class="topo"><div><h1>Provocar</h1><p>Apague as luzes, feche as cortinas e aponte a tela para o cômodo, com o brilho no máximo. A tela vai piscar em uma ordem sorteada, e o painel verifica quem transmite no mesmo ritmo.</p></div></div>
-    <div class="nota">A tela pisca uma vez por segundo durante cerca de um minuto. Não use perto de quem tem epilepsia fotossensível.</div>
-    <div class="cx acoes">
-      <label class="campo">Canal a testar<select id="canal"></select></label>
-      <button class="bt p" id="btTeste">Iniciar teste de luz</button>
-      <button class="bt" id="btControle">Rodada de controle, sem luz</button>
-      <button class="bt" id="btMov">Teste de movimento</button>
+    <div class="tit"><h1>Testes</h1><p>Mude a cena e veja quem reage.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Uma câmera costuma transmitir mais quando a imagem muda. Os testes mudam a cena em ordem sorteada e mostram quem transmite no mesmo ritmo. Uma rodada sem reação não descarta câmera: 3 ou mais dão um resultado melhor.</p></details></div>
+    <div class="cx acoes"><h2>Canal</h2><div id="canal" class="canais" role="radiogroup" aria-label="Canal a testar"></div></div>
+    <div class="provas">
+      <div class="cx"><div class="tit"><h2>Luz</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Feche as cortinas, apague as luzes e vire a tela para o cômodo. Dura cerca de 1 minuto. Cubra com fita a luz azul da placa, que o firmware não consegue apagar.</p></details></div><p class="sec">No escuro, tela virada para o cômodo.</p><span class="acoes"><span class="gemas" id="pipsLuz" aria-hidden="true"></span><span class="sec num" id="txtLuz"></span></span><p class="alerta-luz">Pisca 1 vez por segundo. Evite perto de quem tem epilepsia fotossensível.</p><button class="bt p" id="btTeste">Iniciar</button></div>
+      <div class="cx"><div class="tit"><h2>Movimento</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Deixe a placa e o tablet em um móvel e afaste-se. Acene girando no lugar quando a tela mandar. Seu corpo também altera o sinal, então confirme com o teste de luz.</p></details></div><p class="sec">Mexa-se e pare quando a tela mandar.</p><span class="sec" id="txtMov"></span><button class="bt" id="btMov">Iniciar</button></div>
+      <div class="cx"><div class="tit"><h2>Controle</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Repete a medição com a tela apagada. Se alguém reagir aqui, a reação dele no teste de luz pode ser coincidência.</p></details></div><p class="sec">Tela apagada. Ninguém deveria reagir.</p><span class="sec" id="txtCtl"></span><button class="bt" id="btControle">Iniciar</button></div>
     </div>
-    <p class="sec" style="max-width:72ch">Faça pelo menos 3 rodadas de luz. No teste de movimento, deixe a placa e o tablet parados em um móvel, fique longe deles e acene girando no lugar quando a tela mandar. Pode ser com a luz do cômodo acesa.</p>
     <div class="cx" id="resultados"></div>
   </section>
 
   <section data-tela="localizar" hidden>
-    <div class="topo"><div><h1>Localizar</h1><p>Ande devagar com a placa na mão e pare 3 segundos em cada ponto. O sinal oscila muito, então siga a tendência e não cada número.</p></div>
-      <div class="acoes"><button class="bt" id="btSom" aria-pressed="false">Som desligado</button></div></div>
+    <div class="topo"><div class="tit"><h1>Localizar</h1><p>Ande devagar e siga a tendência.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Pare 3 segundos em cada ponto, porque o sinal oscila muito. A luz colorida da placa vai do azul, longe, ao vermelho, perto.</p></details></div>
+      <div class="acoes"><button class="bt" id="btLuz" aria-pressed="true">Luz da placa ligada</button><button class="bt" id="btSom" aria-pressed="false">Som desligado</button></div></div>
     <div class="cx acoes"><label class="campo">Aparelho procurado<select id="alvo"></select></label><button class="bt p" id="btSeguir">Seguir sinal</button></div>
     <div class="duas">
-      <div class="cx"><div class="gigante num" id="forca">–</div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
+      <div class="cx"><div class="gigante num" id="forca">–</div><div class="termo" aria-hidden="true"><i id="agulha" hidden></i></div><p class="tend" id="tendencia">Escolha um aparelho</p><p class="sec" id="faixa"></p></div>
       <div class="cx"><h2>Sinal nos últimos 40 segundos</h2><div id="grafSinal"></div></div>
     </div>
-    <div class="cx"><h2>Achou um objeto suspeito?</h2><p class="sec" style="margin:4px 0 12px;max-width:68ch">Cubra o objeto com um pano grosso e repita o teste de luz só para este aparelho. Se ele reagia e parou de reagir, o objeto coberto provavelmente é a câmera.</p>
+    <div class="cx"><div class="tit"><h2>Achou um objeto suspeito?</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Cubra o objeto com um pano grosso e rode o teste. Se o aparelho reagia à luz e parou, o objeto coberto provavelmente é a câmera.</p></details></div><p class="sec" style="margin:4px 0 12px">Cubra com um pano e veja se a reação some.</p>
       <button class="bt" id="btCoberto">Testar com o objeto coberto</button></div>
   </section>
 
   <section data-tela="rede" hidden>
-    <div class="topo"><div><h1>Rede do apartamento</h1><p>A placa entra no Wi-Fi e procura aparelhos que oferecem vídeo. Isso também acha câmeras em 5 GHz ou no cabo, se estiverem nessa mesma rede.</p></div></div>
+    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz.</p></details></div>
     <form class="cx acoes" id="formRede">
       <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
       <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>
       <button class="bt p" id="btRede">Procurar câmeras</button>
     </form>
-    <p class="sec">A senha vai para a placa pelo cabo e não fica gravada. A placa só entra em redes de 2,4 GHz. Nenhuma senha é testada nos aparelhos encontrados.</p>
+    <p class="sec">A senha não fica gravada.</p>
     <div id="lanEstado"></div>
     <div class="tab" id="lanLista"></div>
   </section>
 
   <section data-tela="olhar" hidden>
-    <div class="topo"><div><h1>Olhar</h1><p>Esta é a única etapa que acha câmera com cartão SD ou desligada. Faça em todos os cômodos, mesmo que o Wi-Fi não tenha mostrado nada.</p></div></div>
+    <div class="tit"><h1>Olhar</h1><p>Só aqui se acha câmera desligada ou com cartão SD.</p></div>
     <div class="duas">
       <div class="cx" id="checks"></div>
       <div class="cx" id="tofCaixa"></div>
@@ -187,14 +319,18 @@ body.scan .obs .corpo{animation:flutua 3.4s ease-in-out infinite}
   </section>
 
   <section data-tela="relatorio" hidden>
-    <div class="topo"><div><h1>Relatório</h1><p>O resumo mostra o que foi e o que não foi testado. Ausência de achados não garante que não existe câmera.</p></div>
+    <div class="topo"><div class="tit"><h1>Relatório</h1><p>Nada encontrado não garante que não há câmera.</p></div>
       <div class="acoes"><button class="bt p" id="btExportar">Exportar relatório</button><button class="bt perigo" id="btZerar">Apagar tudo</button></div></div>
     <div id="relatorio" style="display:grid;gap:14px"></div>
-    <div class="cx"><h2>Se encontrar uma câmera</h2><p class="sec" style="margin-top:4px;max-width:72ch">Não desmonte nem desligue. Fotografe o objeto e o lugar, saia do cômodo e fale com o Airbnb pelo aplicativo. Se houver suspeita de gravação íntima, procure a polícia e preserve o equipamento como está.</p></div>
+    <div class="cx"><h2>Se encontrar uma câmera</h2><p class="sec" style="margin-top:4px;max-width:72ch">Não mexa nela. Fotografe, saia do cômodo e avise o Airbnb pelo aplicativo. Se houver suspeita de gravação íntima, procure a polícia.</p></div>
   </section>
 </main>
+
 <div id="estimulo" hidden><canvas></canvas><div class="info"><span id="estInfo" class="num"></span><button id="btParar">Cancelar</button></div></div>
+<div id="transmissao" role="status" hidden></div>
+<div id="tutorial" hidden><div id="tutFoco"></div><div id="tutCaixa" role="dialog" aria-modal="true" aria-labelledby="tutTitulo" aria-describedby="tutTexto"><div class="retrato"><svg id="tutObs"></svg></div><div><h2 id="tutTitulo"></h2><p id="tutTexto"></p><div class="acoes"><span id="tutConta" class="num"></span><button class="bt" id="tutPular">Pular</button><button class="bt" id="tutVoltar">Voltar</button><button class="bt p" id="tutProx">Próximo</button></div></div></div></div>
 <dialog id="ficha"></dialog>
+<dialog id="gaveta" aria-labelledby="gTitulo"></dialog>
 <script id="fab" type="text/plain">/*FABRICANTES*/</script>
 <script>
 /*ANALISE*/
