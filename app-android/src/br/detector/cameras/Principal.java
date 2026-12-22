@@ -20,6 +20,8 @@ public class Principal extends Activity {
     private static final int ESPRESSIF = 0x303A;
     private static final int FLAG_MUTABLE = 1 << 25;
 
+    private static final int SALVAR = 1;
+    private String aSalvar;
     private WebView web;
     private UsbManager usb;
     private boolean pronto, esperandoPermissao;
@@ -55,6 +57,15 @@ public class Principal extends Activity {
         web.addJavascriptInterface(new Ponte(), "Android");
         setContentView(web);
         web.loadUrl("file:///android_asset/painel.html");
+    }
+
+    @Override protected void onActivityResult(int pedido, int r, Intent i) {
+        if (pedido != SALVAR || r != RESULT_OK || i == null || i.getData() == null || aSalvar == null) return;
+        try (java.io.OutputStream o = getContentResolver().openOutputStream(i.getData())) {
+            o.write(aSalvar.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            js("transmitir('Arquivo salvo.')");
+        } catch (Exception e) { js("alertar('Não consegui salvar o arquivo.')"); }
+        aSalvar = null;
     }
 
     @Override protected void onNewIntent(Intent i) {
@@ -176,6 +187,14 @@ public class Principal extends Activity {
                 p.screenBrightness = maximo ? 1f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
                 getWindow().setAttributes(p);
                 web.setSystemUiVisibility(maximo ? View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION : 0);
+            } });
+        }
+        /** Pergunta onde salvar um arquivo. Vai por arquivo porque um texto grande não cabe no compartilhamento. */
+        @JavascriptInterface public void salvar(final String nome, final String texto) {
+            runOnUiThread(new Runnable() { public void run() {
+                aSalvar = texto;
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, nome);
+                try { startActivityForResult(i, SALVAR); } catch (android.content.ActivityNotFoundException e) { js("alertar('Não há aplicativo de arquivos para salvar.')"); }
             } });
         }
         @JavascriptInterface public void compartilhar(final String texto) {

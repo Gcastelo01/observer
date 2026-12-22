@@ -41,7 +41,7 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 
 1. Deixe um celular velho transmitindo com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
 2. Em **Radar**, espere uns 2 minutos e passe na frente da câmera. Quem transmite forte fica marcado, com horário e duração, mesmo depois de se calar.
-3. Em **Testes**, comece por **Presença**: deixe a placa e o tablet no cômodo, saia e entre quando ouvir três bipes. Serve para câmera que só transmite ao ver alguém. Faça 2 vezes, com seu celular fora do cômodo ou em modo avião.
+3. Em **Testes**, comece por **Presença**: deixe a placa e o tablet no cômodo, saia e entre quando ouvir três bipes. Serve para câmera que só transmite ao ver alguém. Faça 2 vezes, com seu celular fora do cômodo ou em modo avião. No fim, **Relatório > Dados brutos** salva as medições em JSON, sem endereços nem nomes de rede, para conferir com os horários do aplicativo da câmera.
 4. Se a câmera transmite o tempo todo, use **Luz**, no escuro, pelo menos 3 vezes, e depois **Controle**. Ninguém deve reagir no controle.
 5. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
 6. Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir.
@@ -50,6 +50,8 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 ## Como ele decide
 
 A câmera pode ser de qualquer marca, então só o comportamento repetido leva a "indício forte": transmitir quando você entra, ou acompanhar a luz. Fabricante e respostas na rede só adiantam a busca. A falta deles nunca conta como sinal de que está limpo.
+
+Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle.
 
 ## O que ele não vê
 

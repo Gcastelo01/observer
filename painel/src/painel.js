@@ -122,7 +122,7 @@ function lembrar() {
 const naLista = e => e.mac !== placaMac && (Date.now() - e.visto < 180000 || !!salvo.eventos[e.mac]);
 
 // ------------------------------------------------------------ avaliação de cada aparelho
-const ENTRADAS = Analise.ENTRADAS, RODADAS = Analise.RODADAS, ATRASOS = Analise.ATRASOS;
+const ENTRADAS = Analise.ENTRADAS, RODADAS = Analise.RODADAS;
 // Cada cômodo é julgado sozinho. Fora do relatório, vale o cômodo com o indício mais alto.
 function reacoes(mac, nomes = Object.keys(salvo.comodos)) {
   const canal = ests.get(mac)?.ch || salvo.eventos[mac]?.ch;
@@ -132,8 +132,8 @@ function reacoes(mac, nomes = Object.keys(salvo.comodos)) {
 }
 function proximo(mac, nomes) {
   const r = reacoes(mac, nomes), ev = salvo.eventos[mac];
+  if (r.pendente) return 'faça o controle, no mesmo canal';
   if (r.luzForte) {
-    if (r.controle === 'ausente') return 'faça o controle, no mesmo canal';
     return r.queda === 'caiu' ? 'olhe o objeto de perto, com a lanterna' : r.queda === 'pouco' ? `repita com o objeto coberto (${r.cobertas} de ${RODADAS})` : r.queda === 'nao' ? 'teste com outro objeto coberto' : 'localize e teste com o objeto coberto';
   }
   if (r.presForte) return 'localize andando pelo cômodo, para ele transmitir';
@@ -161,12 +161,12 @@ function avaliar(e) {
   const { p, q } = pistas(e), t = reacoes(e.mac), h = salvo.lan?.hosts?.find(h => h.mac === e.mac), nh = h && nivelHost(h);
   if (nh && ['forte', 'suspeito'].includes(nh.nivel)) q.push(...nh.porques.slice(0, 2));
   const forte = t.forte || nh?.nivel === 'forte', pontos = p + t.pontos + (nh?.nivel === 'forte' ? 60 : nh?.nivel === 'suspeito' ? 30 : 0);
-  return { nivel: forte ? 'forte' : pontos >= 30 ? 'suspeito' : 'nada', pontos: pontos + (forte ? 1000 : 0), porques: [...t.porques, ...q] };
+  return { nivel: Analise.nivel(pontos, forte), pontos: pontos + (forte ? 1000 : 0), porques: [...t.porques, ...q] };
 }
 // Silêncio não é inocência: quem nunca passou por um teste completo aparece como "Falta testar".
 const testado = mac => { const r = reacoes(mac); return r.entradas > 0 || r.luz >= RODADAS; };
 const rotuloDe = (mac, nivel) => nivel === 'nada' && !testado(mac) ? 'Falta testar' : ROTULO[nivel];
-const ROTULO = { forte: 'Indício forte', suspeito: 'Suspeito', nada: 'Sem indício', meu: 'Conhecido', placa: 'Sua placa', ok: 'Conferido' };
+const ROTULO = { repetir: 'Repita o teste', forte: 'Indício forte', suspeito: 'Suspeito', nada: 'Sem indício', meu: 'Conhecido', placa: 'Sua placa', ok: 'Conferido' };
 const selo = (n, txt) => el('span', { class: 'selo ' + n }, txt || ROTULO[n]);
 
 // ------------------------------------------------------------ mensagens da placa
@@ -175,7 +175,7 @@ function receber(linha) {
   if (linha[0] !== '{') return;
   let m;
   try { m = JSON.parse(linha); } catch (e) { return; }
-  if (m.e === 'hello') { temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwAntigo = m.fw === '1.0'; fwVelho = ['1.0', '1.1'].includes(m.fw); estadoLigacao(true); desenharTof(); }
+  if (m.e === 'hello') { temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwPlaca = m.fw; fwAntigo = m.fw === '1.0'; fwVelho = ['1.0', '1.1'].includes(m.fw); estadoLigacao(true); desenharTof(); }
   else if (m.e === 'mode') { modo = m.m; canalAgora = m.ch; botoes(); if (teste && m.m === 'idle') teste.cancelar('A placa parou de ouvir durante o teste. Repita.'); }
   else if (m.e === 'ap') {
     let s = '';
@@ -397,7 +397,7 @@ function telaEscutar() {
     l.q('.novo').hidden = !novato(e);
     l.q('.sub').textContent = detalheDe(e.mac) + ', ' + haQuanto(e.visto);
     const hs = a.nivel === 'meu' ? '' : historico(e.mac);
-    l.q('.chips').replaceChildren(...(hs ? [el('span', {}, hs[0].toUpperCase() + hs.slice(1))] : []), ...(['forte', 'suspeito'].includes(a.nivel) ? [el('b', {}, 'Sugestão: ' + proximo(e.mac))] : []));
+    l.q('.chips').replaceChildren(...(hs ? [el('span', {}, hs[0].toUpperCase() + hs.slice(1))] : []), ...(['forte', 'suspeito', 'repetir'].includes(a.nivel) ? [el('b', {}, 'Sugestão: ' + proximo(e.mac))] : []));
     l.q('.rd').textContent = nomeRede(e.bss);
     l.q('.tx').textContent = taxa(taxaDe(e));
     l.q('.mini').innerHTML = linhaSvg(fatias(e.serie, 30), 100, 22);
@@ -471,7 +471,7 @@ function fichaViva() {
   if (!$('#gaveta').open || !fichaMac) return;
   const mac = fichaMac, e = ests.get(mac), fab = fabricante(mac), host = salvo.lan?.hosts?.find(h => h.mac === mac);
   const a = e ? avaliar(e) : nivelHost(host);
-  $('#gAval').replaceChildren(selo(a.nivel, e ? rotuloDe(mac, a.nivel) : a.rotulo), a.porques.length ? el('p', { class: 'sec' }, a.porques.join('; ') + '.') : el('p', { class: 'sec' }, testado(mac) ? 'Não reagiu nos testes feitos.' : 'Ainda não passou por um teste. Isso não quer dizer que está limpo.'), ['forte', 'suspeito'].includes(a.nivel) ? el('p', {}, 'Sugestão: ' + proximo(mac) + '.') : '');
+  $('#gAval').replaceChildren(selo(a.nivel, e ? rotuloDe(mac, a.nivel) : a.rotulo), a.porques.length ? el('p', { class: 'sec' }, a.porques.join('; ') + '.') : el('p', { class: 'sec' }, testado(mac) ? 'Não reagiu nos testes feitos.' : 'Ainda não passou por um teste. Isso não quer dizer que está limpo.'), ['forte', 'suspeito', 'repetir'].includes(a.nivel) ? el('p', {}, 'Sugestão: ' + proximo(mac) + '.') : '');
   if (e) {
     let v = $('#gVivo');
     if (!v.children.length) v.append(el('h3', {}, 'Dados enviados, último minuto'), el('div', { id: 'gTx' }), el('h3', {}, 'Força do sinal, último minuto'), el('div', { id: 'gSg' }));
@@ -542,7 +542,7 @@ function rodarTeste(tipo, canal, soMac) {
   const seq = Analise.sortear(), bin = sim / Analise.POR_SIMBOLO;
   const nBins = Analise.PONTOS + Analise.ATRASO_MAX, dados = new Map(), ouvido = Array(nBins).fill(0);
   let cheias = 0, total = 0;
-  const t0 = performance.now() + (mov ? Math.max(2000, bin * 7) : Math.max(1500, bin * 2.5)), local = salvo.comodo;
+  const t0 = performance.now() + (mov ? Math.max(2000, bin * 7) : Math.max(1500, bin * 2.5)), local = salvo.comodo, comeco = Date.now() + Math.round(t0 - performance.now());
   const cv = $('#estimulo canvas'), cx = cv.getContext('2d');
   cv.width = 640; cv.height = 400;
   $('#estimulo').hidden = false;
@@ -593,6 +593,8 @@ function rodarTeste(tipo, canal, soMac) {
   function concluir() {
     fim();
     const ex = Analise.exposicao(ouvido, seq, bin);
+    const bruto = { tipo, comodo: local, canal: +canal, inicio: comeco, sequencia: seq, passo: bin / 1000, objeto: tipo === 'coberto' ? $('#objeto').value.trim() : undefined, janelas: total, janelasCheias: cheias, valido: ex.valida, ouvido: [[+canal, ouvido.map(v => v / bin)]], alvos: [...dados].filter(([m]) => !conhecido(m)).map(([mac, b]) => ({ mac, ch: +canal, sub: b })) };
+    if (!ex.valida || cheias > total * .05) guardarBruto(bruto);
     if (!ex.valida || cheias > total * .05) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); return; }
     let ap = [...dados].filter(([mac]) => !conhecido(mac) && (!soMac || mac === soMac));
     // Segundo quase sem escuta repete o anterior: não é silêncio do aparelho.
@@ -601,6 +603,7 @@ function rodarTeste(tipo, canal, soMac) {
     const n = r.filter(x => x.t.suficiente).length;
     r = r.filter(x => x.t.suficiente).map(({ mac, b, t }) => ({ mac, nome: fabricante(mac).nome, v: Analise.veredito(t, n), p: t.p, razao: t.razao, atraso: t.atraso, serie: b.map(Math.round) }));
     r.sort((a, b) => a.p - b.p || b.razao - a.razao);
+    guardarBruto({ ...bruto, resultado: r });
     // No teste coberto, tráfego insuficiente não prova nada: exige que o aparelho continue transmitindo.
     if (soMac && !r.length) { alertar('O aparelho quase não transmitiu durante o teste, então não dá para concluir. Repita.'); return; }
     // O gráfico fica só dos primeiros, mas o valor p é guardado de todos: a soma das rodadas precisa das que não reagiram.
@@ -618,24 +621,28 @@ function rodarPresenca(canal, espera) {
   if (!mandar(canal ? 'LOCK\t' + canal + '\t' + ladoDoCanal(canal) : 'SCAN')) return;
   seguindo = null; audio ||= new AudioContext(); audio.resume();
   const u = escala.sim / 4000 * 1000, plano = Analise.planoPresenca(espera), { fases, fim: fimS } = plano, SAIR = Analise.SAIR;   // u: 1 segundo do teste, em ms
-  const t0 = performance.now(), local = salvo.comodo, ouvido = new Map(), dados = new Map(), cv = $('#estimulo canvas'), cx = cv.getContext('2d');
+  const t0 = performance.now(), comeco = Date.now(), local = salvo.comodo, ouvido = new Map(), dados = new Map(), cv = $('#estimulo canvas'), cx = cv.getContext('2d');
   cv.width = 640; cv.height = 400;
   $('#estimulo').hidden = false; window.Android?.brilho(false);
   let quadro = '', faseAntes = null, vivo = true;
   const fim = () => { vivo = false; teste = null; $('#estimulo').hidden = true; if (canal === 0) retomar(); };
+  let cheias = 0, janelas = 0;
   const soma = (mp, k, b, v) => { let a = mp.get(k); if (!a) mp.set(k, a = Array(fimS).fill(0)); a[b] += v; };
-  const ouviuBem = o => [true, false].every(d => { const i = fases.filter(f => !!f.dentro === d).flatMap(f => o.slice(f.ini, f.fim)); return i.filter(v => v > 0).length > i.length * (canal ? .8 : .05); });
   teste = {
     aceso: false, dentro: false,
     janela(m, t) {
       if (canal && m.ch !== +canal) return;
       const b = Math.floor((t - t0) / u);
       if (b < 0 || b >= fimS) return;
+      janelas++;
+      // Tabela da placa cheia: ela perdeu aparelhos nesta janela, então conta como tempo sem escuta.
+      if (m.p) { cheias++; return; }
       soma(ouvido, m.ch, b, m.dt / u);
       for (const [mac, , sub, , des] of m.d) {
         if (!sub) continue;
-        let d = dados.get(mac); if (!d) dados.set(mac, d = { ch: m.ch, env: Array(fimS).fill(0), sub: Array(fimS).fill(0) });
-        d.ch = m.ch; d.sub[b] += sub;
+        const k = mac + m.ch;
+        let d = dados.get(k); if (!d) dados.set(k, d = { mac, ch: m.ch, env: Array(fimS).fill(0), sub: Array(fimS).fill(0) });
+        d.sub[b] += sub;
         if (sub > des) d.env[b] += sub;
       }
     },
@@ -663,11 +670,12 @@ function rodarPresenca(canal, espera) {
   }, 100);
   function concluir() {
     fim();
-    if (![...ouvido.values()].some(ouviuBem)) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); abrir('provocar'); return; }
-    const j = Analise.julgarPresenca(new Map([...dados].filter(([mac]) => !conhecido(mac))), ouvido, plano, !!canal), passoG = Math.max(1, Math.ceil(fimS / 150));
+    const alvos = [...dados.values()].filter(d => !conhecido(d.mac)), j = Analise.julgarPresenca(alvos, ouvido, plano, !!canal), passoG = Math.max(1, Math.ceil(fimS / 150));
+    guardarBruto({ tipo: 'presenca', comodo: local, canal: +canal, inicio: comeco, espera, entradas: plano.entradas, segundos: fimS, passo: 1, janelas, janelasCheias: cheias, canaisValidos: j.canais, ouvido: [...ouvido], alvos, resultado: j.aparelhos });
+    if (!j.canais.length) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); abrir('provocar'); return; }
     let r = j.aparelhos.map(a => ({ ...a, nome: fabricante(a.mac).nome }));
-    r = r.slice(0, 40).map(({ tx, ...a }, i) => i < 5 ? { ...a, serie: Array.from({ length: Math.ceil(fimS / passoG) }, (_, j) => { const c = tx.slice(j * passoG, (j + 1) * passoG).filter(v => v != null); return c.length ? Math.round(Math.max(...c)) : 0; }) } : a);
-    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), vazio: plano.vazio, aparelhos: r, ouvidos: j.ouvidos, total: j.total });
+    r = r.slice(0, 40).map(({ tx, disp, ...a }, i) => i < 5 ? { ...a, serie: Array.from({ length: Math.ceil(fimS / passoG) }, (_, j) => { const c = tx.slice(j * passoG, (j + 1) * passoG).filter(v => v != null); return c.length ? Math.round(Math.max(...c)) : 0; }) } : a);
+    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), canais: j.canais, semEscuta: j.semEscuta, aparelhos: r, ouvidos: j.ouvidos, total: j.total });
     if (comodo(local).testes.length > 60) comodo(local).testes.shift();
     salvar(); abrir('provocar');
   }
@@ -680,7 +688,7 @@ function telaProvocar() {
   const luz = ts.filter(t => t.tipo === 'luz' && t.total && String(t.canal) === canalTeste).length;
   $('#pipsLuz').replaceChildren(...Array.from({ length: Math.max(RODADAS, luz) }, (_, i) => el('i', { class: i < luz ? 'ok' : '' })));
   $('#txtLuz').textContent = luz < RODADAS ? `${luz} de ${RODADAS} rodadas` : `${luz} rodadas`;
-  for (const [id, tp] of [['#txtMov', 'movimento'], ['#txtPres', 'presenca'], ['#txtCtl', 'controle']]) { const q = ts.filter(t => t.tipo === tp && (t.total || tp === 'presenca') && (!t.canal || String(t.canal) === canalTeste)).length; $(id).textContent = q ? `Feito ${q === 1 ? '1 vez' : q + ' vezes'}` : ''; }
+  for (const [id, tp] of [['#txtMov', 'movimento'], ['#txtPres', 'presenca'], ['#txtCtl', 'controle']]) { const q = ts.filter(t => t.tipo === tp && (tp === 'presenca' ? t.ouvidos : t.total) && (!t.canal || String(t.canal) === canalTeste)).length; $(id).textContent = q ? `Feito ${q === 1 ? '1 vez' : q + ' vezes'}` : ''; }
   // Câmera de consumidor costuma esperar um evento, então presença é o padrão. Luz ganha destaque se alguém transmite sem parar.
   const sempre = [...ests.values()].some(e => String(e.ch) === canalTeste && !conhecido(e.mac) && continuo(e.mac));
   $('#btPres').classList.toggle('p', !sempre); $('#btTeste').classList.toggle('p', sempre);
@@ -693,9 +701,11 @@ function telaProvocar() {
     const r = Analise.decidir(ts, t.aparelhos[0].mac, t.canal);
     frase = r.queda === 'caiu' ? `A reação foi menor nas ${r.cobertas} vezes com o objeto coberto. Descubra, veja se ela volta e olhe o objeto de perto.`
       : r.queda === 'pouco' ? `A reação foi menor, mas ainda não dá para concluir. Precisa de ${RODADAS} rodadas descobertas e ${RODADAS} cobertas (${r.luz} e ${r.cobertas} até agora).`
+      : r.queda === 'controle' ? (r.controle === 'reagiu' ? 'Este aparelho também reagiu sem luz, então a comparação não vale.' : 'Falta o Controle neste canal. Sem ele, a comparação não vale.')
       : r.queda === 'nao' ? 'Não houve queda clara na reação. Pode ser outro objeto, ou o pano deixou passar luz.' : 'Falta o teste de luz neste cômodo e canal, para comparar.';
   }
   else if (t.tipo === 'controle') frase = reag ? 'Algum aparelho combinou mesmo sem luz. Desconfie do resultado dele no teste de luz.' : 'Ninguém combinou sem luz, como esperado.';
+  else if (t.tipo === 'presenca' && !t.ouvidos) frase = 'Nenhum aparelho pôde ser avaliado, então este teste não diz nada. ' + (t.canal ? 'Tente outro canal.' : 'Tente em um canal só.');
   else if (t.tipo === 'presenca') frase = t.aparelhos.some(a => !conhecido(a.mac) && Analise.decidir(ts, a.mac, t.canal).presForte) ? 'Somando os testes, o indício é forte. Você pode localizar o aparelho.'
     : reag ? 'Alguém começou a transmitir quando você entrou. Seu celular e sensores de presença também fazem isso. Repita para confirmar.'
     : t.aparelhos.some(a => a.aviso) ? 'Alguém mandou um pouco mais de dados quando você entrou. Pode ser um aviso de câmera. Repita para conferir.'
@@ -707,17 +717,18 @@ function telaProvocar() {
     const f = t.aparelhos.some(a => !conhecido(a.mac) && Analise.decidir(ts, a.mac, t.canal).luzForte);
     frase = !t.total ? 'Ninguém transmitiu o bastante neste canal, então a rodada não conta.'
       : f ? 'Somando as rodadas, o indício é forte. Você pode localizar o aparelho.'
+      : t.aparelhos.some(a => !conhecido(a.mac) && Analise.decidir(ts, a.mac, t.canal).pendente) ? 'Alguém acompanhou a luz nas rodadas somadas. Falta o Controle para concluir.'
       : n < RODADAS ? `Rodada ${n} de ${RODADAS}. ` + (reag ? 'Alguém reagiu. Repita para confirmar.' : 'Uma rodada sem reação não descarta câmera. Repita.')
       : reag ? `${n} rodadas feitas. Houve reação, mas a soma ainda não é forte. Repita ou tente o teste de presença.`
       : `${n} rodadas sem indício forte neste canal. Tente o teste de presença. Câmeras que só gravam no cartão não aparecem aqui.`;
   }
-  const nos = t.aparelhos.slice(0, 5).filter(a => t.tipo !== 'presenca' || a.v !== 'nao' || a.k + a.h).map(a => {
+  const nos = t.aparelhos.slice(0, 5).filter(a => t.tipo !== 'presenca' || a.v !== 'nao' || a.n).map(a => {
     const g = el('div'), fx = [];
     if (t.tipo === 'presenca') fx.push(...t.faixas); else t.seq.forEach((s, i) => { if (a.serie && s && t.tipo !== 'controle') fx.push([i * 4, (i + 1) * 4]); });
     if (a.serie) grafico(g, a.serie, { faixas: fx, min: 0, max: Math.max(...a.serie) || 1, alt: 72, rot: taxa, rx: i => Math.round(i * (t.seg || 1)) + ' s', x0: '0 s', x1: Math.round(a.serie.length * (t.seg || 1)) + ' s' });
     const [n, txt] = RESP[a.v];
     return el('div', { class: 'res' }, el('header', {}, el('b', {}, nomeDe(a.mac) + ' ', el('span', { class: 'mono sec' }, doisPontos(a.mac))),
-      el('span', { class: 'sec num' }, a.aviso ? 'aviso pequeno' : t.tipo === 'presenca' ? `${a.k} de ${a.K} entradas` + (ATRASOS[a.i] ? `, uns ${ATRASOS[a.i]} s depois` : '') + (a.h ? `, e ${vezes(a.h)} sem você` : '') : a.v === 'nao' ? '' : `${a.razao.toFixed(1).replace('.', ',')} vezes mais tráfego ${t.tipo === 'movimento' ? 'com movimento' : 'com luz'}`), selo(n, txt)), g);
+      el('span', { class: 'sec num' }, a.aviso ? 'aviso pequeno' : t.tipo === 'presenca' ? `${a.k} de ${a.K} entradas` + (a.k && a.atraso > 10 ? `, uns ${a.atraso} s depois` : '') + ` (${a.n} ${a.n === 1 ? 'envio' : 'envios'} no total)` : a.v === 'nao' ? '' : `${a.razao.toFixed(1).replace('.', ',')} vezes mais tráfego ${t.tipo === 'movimento' ? 'com movimento' : 'com luz'}`), selo(n, txt)), g);
   });
   cx.replaceChildren(...[el('div', { style: 'margin-bottom:14px' }, el('h2', {}, `${NOME_TESTE[t.tipo]} ${t.canal ? 'no canal ' + t.canal : 'em todos os canais'}, ${hora}`), el('p', { class: 'sec' }, frase)),
     nos.length ? el('div', { class: 'leg', style: 'margin-bottom:10px' }, el('span', {}, el('i', { style: 'background:var(--azul);height:3px;vertical-align:3px' }), 'dados enviados'), t.tipo === 'controle' ? null : el('span', {}, el('i', { style: 'background:var(--laranja);opacity:.4' }), t.tipo === 'movimento' ? 'você se mexendo' : t.tipo === 'presenca' ? 'você no cômodo' : 'tela piscando')) : null, ...nos].filter(Boolean));
@@ -886,7 +897,7 @@ function telaTof() {
 function resumo(n, c) {
   const ev = [];
   let nivel = 'nada';
-  const subir = v => { if (v === 'forte' || nivel === 'nada') nivel = v; };
+  const ORDEM = ['nada', 'repetir', 'suspeito', 'forte'], subir = v => { if (ORDEM.indexOf(v) > ORDEM.indexOf(nivel)) nivel = v; };
   if (c.achei) { subir('forte'); ev.push('Você marcou que viu uma lente ou câmera.'); }
   const macs = new Set([...c.testes.flatMap(t => t.aparelhos.map(a => a.mac)), ...Object.keys(c.sinal).filter(m => fabricante(m).tipo === 'camera'), ...Object.keys(salvo.eventos).filter(m => salvo.eventos[m].l.some(r => r.comodo === n))]);
   const achados = [];
@@ -894,17 +905,18 @@ function resumo(n, c) {
     if (conhecido(mac)) continue;
     // A mesma regra do radar, só com o que foi medido neste cômodo.
     const r = reacoes(mac, [n]), env = (salvo.eventos[mac]?.l || []).filter(x => x.comodo === n), ue = env.at(-1), cam = fabricante(mac).tipo === 'camera';
-    if (!r.forte && r.pontos + (ue ? 30 : 0) + (cam ? 40 : 0) < 15) continue;
-    subir(r.forte ? 'forte' : 'suspeito');
+    const nv = Analise.nivel(r.pontos + (ue ? 30 : 0) + (cam ? 40 : 0), r.forte);
+    if (nv === 'nada') continue;
+    subir(nv);
     achados.push([r.forte * 1000 + r.pontos, `${nomeDe(mac)} (${doisPontos(mac)}): ` + [...r.porques, ue ? `transmitiu forte ${vezes(env.length)}, a última às ${new Date(ue.fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, por ${duracao(ue)}` : '', cam ? 'fabricante de câmeras' : ''].filter(Boolean).join('; ') + `. Sugestão: ${proximo(mac, [n])}.`]);
   }
   ev.push(...achados.sort((x, y) => y[0] - x[0]).map(x => x[1]));
   const a = andamento(n), feito = [], falta = [];
   for (const [k, t] of FEITOS) (a[k] >= 1 ? feito : falta).push(a[k] > 0 && a[k] < 1 ? `${t.toLowerCase()} (em parte)` : t.toLowerCase());
-  for (const [k, x] of [['presenca', 'teste de presença'], ['movimento', 'teste de movimento']]) if (c.testes.some(t => t.tipo === k && (t.total || k === 'presenca'))) feito.push(x);
+  for (const [k, x] of [['presenca', 'teste de presença'], ['movimento', 'teste de movimento']]) if (c.testes.some(t => t.tipo === k && (k === 'presenca' ? t.ouvidos : t.total))) feito.push(x);
   // Sem radar completo e sem nenhum teste válido, dizer "nada encontrado" seria prometer demais.
-  const mediu = a.escutar >= 1 && (a.provocar >= 1 || c.testes.some(t => t.tipo === 'presenca'));
-  return { nivel, ev, feito, falta, rotulo: nivel !== 'nada' ? ROTULO[nivel] : mediu ? 'Nada encontrado' : 'Falta medir' };
+  const avaliou = c.testes.some(t => t.tipo === 'presenca' && t.ouvidos) || a.provocar >= 1;
+  return { nivel, ev, feito, falta, rotulo: nivel !== 'nada' ? ROTULO[nivel] : !avaliou && c.testes.length ? 'Sem alvo avaliável' : avaliou && a.escutar >= 1 ? 'Nada encontrado' : 'Falta medir' };
 }
 const comecou = c => c.escuta > 20 || c.testes.length || c.achei || c.notas || Object.values(c.checks).some(Boolean);
 function telaRelatorio() {
@@ -928,12 +940,39 @@ function exportar() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// ------------------------------------------------------------ dados brutos, para refazer as contas depois
+const VERSAO_APP = '1.6', CHAVE_BRUTO = 'detector-bruto';
+let bruto = [], fwPlaca = '';
+try { bruto = JSON.parse(localStorage.getItem(CHAVE_BRUTO) || '[]'); } catch (e) {}
+// Só guarda os segundos com dados: [segundo, bytes].
+const ralo = b => b && b.flatMap((v, i) => v ? [[i, Math.round(v)]] : []);
+function guardarBruto(o) {
+  bruto.push({ ...o, app: VERSAO_APP, firmware: fwPlaca, demo: demo || undefined, ouvido: o.ouvido.map(([c, f]) => ({ canal: c, fracao: f.map(v => Math.round(v * 100) / 100) })),
+    alvos: o.alvos.map(d => ({ mac: d.mac, canal: d.ch, bytes: ralo(d.sub), bytesEnviandoMais: ralo(d.env) })),
+    resultado: (o.resultado || []).map(({ mac, ch, v, p, pa, k, n, atraso, razao, disp }) => ({ mac, canal: ch, v, p, pAviso: pa, entradas: k, envios: n, atraso, razao, disparos: disp })) });
+  // Falta de espaço descarta os testes mais antigos, nunca o novo.
+  while (bruto.length > 20) bruto.shift();
+  if (!demo) for (;;) try { localStorage.setItem(CHAVE_BRUTO, JSON.stringify(bruto)); break; } catch (e) { if (bruto.length < 2) break; bruto.shift(); }
+}
+function exportarDados() {
+  // Troca cada endereço por um código, igual em todo o arquivo. Nomes de rede e senha não vão.
+  const cod = new Map(), id = m => { if (!cod.has(m)) cod.set(m, 'a' + (cod.size + 1)); return cod.get(m); };
+  const troca = l => l.map(x => ({ ...x, mac: undefined, aparelho: id(x.mac) }));
+  const o = { formato: 1, app: VERSAO_APP, firmware: fwPlaca, gerado: new Date().toISOString(), horarios: 'inicio, em ms desde 1970; entradas e bytes, em passos a partir do inicio',
+    testes: bruto.map(t => ({ ...t, alvos: troca(t.alvos), resultado: troca(t.resultado) })),
+    transmissoes: Object.entries(salvo.eventos).map(([m, g]) => ({ aparelho: id(m), canal: g.ch, lista: g.l })), conhecidos: Object.keys(salvo.meus).filter(m => cod.has(m)).map(id) };
+  const txt = JSON.stringify(o), nome = 'observer-dados.json';
+  if (window.Android?.salvar) return Android.salvar(nome, txt);
+  const a = el('a', { href: URL.createObjectURL(new Blob([txt], { type: 'application/json' })), download: nome });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 // ------------------------------------------------------------ demonstração
-let demoT = null, reserva = null;
+let demoT = null, reserva = null, reservaBruto = [];
 function entrarDemo() {
   if (porta) return;
   alertar('');
-  reserva = JSON.stringify(salvo);
+  reserva = JSON.stringify(salvo); reservaBruto = bruto; bruto = [];
   demo = true;
   salvo = novo('Quarto');
   limparMemoria();
@@ -988,7 +1027,7 @@ function entrarDemo() {
 function sairDemo() {
   clearInterval(demoT); teste?.cancelar(); demo = false; porta = null; modo = 'idle'; seguindo = null; lanOcupada = false; temTof = false;
   tof = { a: [], s: [], base: null, ligado: false }; $('#tofCaixa').replaceChildren();
-  salvo = JSON.parse(reserva); limparMemoria(); preencherComodos(); estadoLigacao(false); botoes(); desenharTof(); desenharLan(); desenharChecks(); atualizar();
+  salvo = JSON.parse(reserva); bruto = reservaBruto; limparMemoria(); preencherComodos(); estadoLigacao(false); botoes(); desenharTof(); desenharLan(); desenharChecks(); atualizar();
 }
 
 // ------------------------------------------------------------ navegação
@@ -1161,6 +1200,7 @@ $('#btCoberto').onclick = () => {
   const e = ests.get($('#alvo').value);
   if (!e) return alertar('Escolha o aparelho procurado primeiro.');
   if (!Analise.decidir(comodo().testes.filter(t => t.canal === e.ch), e.mac, e.ch).luz) return alertar('Falta com o que comparar. Rode antes o teste de luz neste cômodo, com o objeto descoberto.');
+  if (!$('#objeto').value.trim()) { $('#objeto').focus(); return alertar('Escreva qual é o objeto, para não misturar com outro.'); }
   rodarTeste('coberto', e.ch, e.mac);
 };
 $('#btSom').onclick = () => { som = !som; audio ||= new AudioContext(); audio.resume(); $('#btSom').textContent = som ? 'Som ligado' : 'Som desligado'; $('#btSom').setAttribute('aria-pressed', som); };
@@ -1172,10 +1212,11 @@ $('#formRede').onsubmit = ev => {
   if (mandar('LAN\t' + s + '\t' + p)) { seguindo = null; lanOcupada = true; lanMsg = 'Entrando no Wi-Fi…'; desenharLan(); $('#senha').value = ''; }
 };
 $('#btExportar').onclick = exportar;
+$('#btDados').onclick = () => bruto.length ? exportarDados() : alertar('Ainda não há testes para exportar.');
 $('#btZerar').onclick = () => {
   const d = $('#ficha');
   d.replaceChildren(el('h2', {}, 'Apagar todos os registros?'), el('p', { class: 'sec', style: 'margin:8px 0 16px' }, 'Isso apaga testes, anotações, radar, resultados da rede, nomes e aparelhos marcados como seus. Não dá para desfazer.'),
-    el('div', { class: 'acoes' }, el('button', { class: 'bt perigo', onclick: () => { salvo = novo(); if (!demo) localStorage.removeItem(CHAVE); limparRadar(); preencherComodos(); desenharLan(); desenharChecks(); d.close(); telaRelatorio(); atualizar(); } }, 'Apagar tudo'), el('button', { class: 'bt', onclick: () => d.close() }, 'Cancelar')));
+    el('div', { class: 'acoes' }, el('button', { class: 'bt perigo', onclick: () => { salvo = novo(); bruto = []; if (!demo) { localStorage.removeItem(CHAVE); localStorage.removeItem(CHAVE_BRUTO); } limparRadar(); preencherComodos(); desenharLan(); desenharChecks(); d.close(); telaRelatorio(); atualizar(); } }, 'Apagar tudo'), el('button', { class: 'bt', onclick: () => d.close() }, 'Cancelar')));
   d.showModal();
 };
 setInterval(atualizar, 1000);

@@ -88,95 +88,119 @@ const Analise = (() => {
     for (let i = 1; i < ps.length; i++) { termo *= m / i; soma += termo; }
     return ps.length ? Math.min(1, Math.exp(-m) * soma) : 1;
   }
-  // Teste de presença, para câmeras que só transmitem quando veem alguém.
-  // Um disparo é um envio forte que começa depois de um tempo de silêncio.
-  // taxas: bytes por segundo em cada fração de tempo, ou null quando a placa não ouviu aquele canal.
-  function disparos(taxas, limite, silencio) {
-    const d = [];
-    let ultimo = -Infinity;
-    taxas.forEach((v, i) => { if (v == null || v <= limite) return; if (i - ultimo > silencio) d.push(i); ultimo = i; });
-    return d;
+  // ---------------------------------------------------------------- presença
+  // Para câmera que só transmite quando vê alguém. Não sabe a marca de ninguém: só entram bytes por segundo.
+  // Como as entradas são sorteadas, a pergunta é: em quantas das outras agendas possíveis este mesmo tráfego
+  // combinaria tão bem? Assim, um aparelho que transmite de tempos em tempos não passa por câmera.
+  const ENTRADAS = 4, DENTRO = 25, SAIR = 15, FINAL = 60, SORTEIO = 60, ATRASO_ENTRADA = 50, LARGURAS = [5, 12, 25], AGENDAS = 4000;   // segundos
+
+  // A duração é fixa, para a série não depender do sorteio.
+  const duracaoPresenca = espera => ENTRADAS * (SAIR + espera + SORTEIO + DENTRO) + FINAL;
+  function agenda(espera, rnd) {
+    const e = [];
+    let t = 0;
+    for (let i = 0; i < ENTRADAS; i++) { t += SAIR + espera + Math.floor(rnd() * (SORTEIO + 1)); e.push(t); t += DENTRO; }
+    return e;
   }
-  // Teste exato: chance de os disparos caírem por acaso em k ou mais das K entradas,
-  // sabendo que houve T trechos com disparo em um total de N trechos.
-  function acaso(k, K, T, N) {
-    const c = (n, r) => { if (r < 0 || r > n) return 0; let x = 1; for (let i = 1; i <= r; i++) x *= (n - r + i) / i; return x; };
-    let p = 0;
-    for (let i = k; i <= Math.min(K, T); i++) p += c(K, i) * c(N - K, T - i);
-    return Math.min(1, p / c(N, T));
-  }
-  // janelas: { ini, fim, dentro } em frações. Conta em quantas houve disparo.
-  function presenca(disp, janelas) {
-    const r = { k: 0, K: 0, h: 0, H: 0 };
-    for (const j of janelas) { const houve = disp.some(i => i >= j.ini && i < j.fim); if (j.dentro) { r.K++; r.k += houve; } else { r.H++; r.h += houve; } }
-    return { ...r, p: acaso(r.k, r.K, r.k + r.h, r.K + r.H) };
-  }
-  // O envio pode vir na hora ou depois do clipe pronto. Fica o melhor atraso, corrigido pelo número de tentativas.
-  function melhorAtraso(l) {
-    const ps = l.map(r => acaso(r.k, r.K, r.k + r.h, r.K + r.H)), i = ps.indexOf(Math.min(...ps)), { k, K, h, H } = l[i];
-    return { k, K, h, H, i, p: Math.min(1, ps[i] * l.length) };
-  }
-  // Só pesa na correção quem disparou o bastante para poder dar resultado.
-  const testavel = a => a.l.some(r => acaso(Math.min(r.K, r.k + r.h), r.K, r.k + r.h, r.K + r.H) < .05);
-  function vereditoPresenca(r, testados) {
-    const p = Math.min(1, r.p * Math.max(1, testados));
-    return p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
-  }
-  // O teste de presença inteiro, sem tela e sem saber a marca de ninguém: só entram bytes por segundo.
-  const RODADAS = 3, ATRASOS = [0, 30], ENTRADAS = 3, DENTRO = 25, SAIR = 15, FINAL = 60;   // segundos
   function planoPresenca(espera, rnd = Math.random) {
-    const fases = [];
-    let fim = 0;
-    for (let i = 0; i < ENTRADAS; i++) {
-      const fora = SAIR + Math.round(espera * (1 + .5 * rnd()));
-      fases.push({ ini: fim, fim: fim + fora, n: i + 1 }, { ini: fim + fora, fim: fim + fora + DENTRO, dentro: true, n: i + 1 });
-      fim += fora + DENTRO;
-    }
-    fases.push({ ini: fim, fim: fim += FINAL, final: true });
-    // Para cada atraso possível: trechos logo após a entrada, e trechos do mesmo tamanho com o cômodo vazio.
-    const jogos = ATRASOS.map(g => fases.flatMap((f, i) => {
-      if (f.final) return [];
-      if (f.dentro) return [{ ini: f.ini + g, fim: f.ini + g + DENTRO, dentro: true }];
-      const v = [];
-      for (let a = f.ini + SAIR + (i ? g : 0); a + DENTRO <= f.fim; a += DENTRO) v.push({ ini: a, fim: a + DENTRO });
-      return v;
-    }));
-    return { fases, jogos, fim, vazio: jogos.map(j => presenca([], j)) };
+    const entradas = agenda(espera, rnd), fases = [], fim = duracaoPresenca(espera);
+    let t = 0;
+    entradas.forEach((e, i) => { fases.push({ ini: t, fim: e, n: i + 1 }, { ini: e, fim: e + DENTRO, dentro: true, n: i + 1 }); t = e + DENTRO; });
+    fases.push({ ini: t, fim, final: true });
+    return { espera, entradas, fases, fim };
   }
-  // dados: endereço -> { ch, env, sub }, em bytes por segundo de teste. env só tem as janelas em que ele enviou mais do que recebeu.
-  // ouvido: canal -> fração de cada segundo em que a placa estava ouvindo.
-  function julgarPresenca(dados, ouvido, plano, fixo) {
-    const r = [...dados].map(([mac, d]) => {
-      const o = ouvido.get(d.ch), por = b => b.map((v, i) => o[i] > 0 ? v / Math.max(o[i], .15) : null), tx = por(d.env), tudo = por(d.sub);
-      // Quem já transmite o tempo todo só conta quando passa bem do seu próprio normal.
-      const fora = tx.filter((v, i) => v != null && plano.fases.some(f => !f.dentro && i >= f.ini + SAIR && i < f.fim)).sort((a, b) => a - b);
-      const l = plano.jogos.map(j => presenca(disparos(tx, Math.max(2500, 2.5 * (fora[fora.length >> 1] || 0)), 10), j));
-      const bytes = plano.jogos[0].map(j => { const c = tudo.slice(j.ini, j.fim).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; });
-      return { mac, tx, l, pa: fixo ? posto(bytes, plano.jogos[0].map(j => !!j.dentro)) : 0, ...melhorAtraso(l) };
-    });
-    const total = Math.max(1, r.filter(testavel).length), ouvidos = r.length;
-    // Aviso pequeno só chega a "talvez": qualquer troca de dados do aparelho pode imitar.
-    for (const a of r) { a.v = vereditoPresenca(a, total); if (a.v === 'nao' && a.pa && a.pa * ouvidos < .05) { a.v = 'talvez'; a.aviso = true; } }
-    r.sort((a, b) => (b.v !== 'nao') - (a.v !== 'nao') || a.p - b.p || b.k - a.k);
-    return { aparelhos: r, total, ouvidos };
+  // Sorteio com semente fixa: o mesmo dado dá sempre o mesmo resultado.
+  const semente = a => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const guardadas = new Map();
+  function agendas(espera) {
+    if (!guardadas.has(espera)) { const r = semente(7); guardadas.set(espera, Array.from({ length: AGENDAS }, () => agenda(espera, r))); }
+    return guardadas.get(espera);
   }
 
-  // Aviso pequeno demais para contar como disparo: compara os bytes de cada trecho, por posição na ordem.
-  // Exato para uma rodada: chance de K trechos sorteados somarem posições tão altas.
-  function posto(valores, dentro) {
-    const N = valores.length, K = dentro.filter(Boolean).length;
-    if (!K || K === N) return 1;
-    const rk = valores.map(v => valores.filter(w => w < v).length * 2 + valores.filter(w => w === v).length - 1);   // empates dividem a posição
-    const alvo = rk.reduce((s, r, i) => s + (dentro[i] ? r : 0), 0);
-    const n = Array.from({ length: K + 1 }, () => new Map());
-    n[0].set(0, 1);
-    for (const r of rk) for (let k = K; k > 0; k--) for (const [s, q] of n[k - 1]) n[k].set(s + r, (n[k].get(s + r) || 0) + q);
-    let tot = 0, ig = 0;
-    for (const [s, q] of n[K]) { tot += q; if (s >= alvo) ig += q; }
-    return ig / tot;
+  // Um disparo é um envio forte que começa depois de silêncio observado. Tempo sem escuta (null) não vale como silêncio.
+  function disparos(taxas, limite, silencio, minimo) {
+    const d = [];
+    let quietos = [];
+    taxas.forEach((v, i) => {
+      if (v == null) return;
+      quietos = quietos.filter(q => i - q <= silencio);
+      if (v > limite) { if (quietos.length >= minimo) d.push(i); quietos = []; } else quietos.push(i);
+    });
+    return d;
+  }
+
+  // Para cada largura de janela, o maior número de entradas seguidas de disparo com um mesmo atraso.
+  function encaixe(marca, entradas, saida) {
+    for (let w = 0; w < LARGURAS.length; w++) {
+      const m = marca[w];
+      let melhor = 0, qual = 0;
+      for (let a = 0; a <= ATRASO_ENTRADA && melhor < ENTRADAS; a++) { let c = 0; for (let i = 0; i < ENTRADAS; i++) c += m[entradas[i] + a]; if (c > melhor) { melhor = c; qual = a; } }
+      saida[w] = melhor; saida[w + LARGURAS.length] = qual;
+    }
+    return saida;
+  }
+  function pPresenca(disp, plano) {
+    const W = LARGURAS.length, ref = agendas(plano.espera), todas = new Uint8Array(ref.length * W), tmp = new Uint8Array(2 * W);
+    // marca[w][i] = 1 se algum disparo cai entre i e i + largura.
+    const marca = LARGURAS.map(L => { const m = new Uint8Array(plano.fim + ATRASO_ENTRADA + 1); for (const d of disp) for (let i = Math.max(0, d - L + 1); i <= d; i++) m[i] = 1; return m; });
+    const real = encaixe(marca, plano.entradas, new Uint8Array(2 * W)), conta = LARGURAS.map(() => Array(ENTRADAS + 2).fill(0));
+    ref.forEach((e, n) => { encaixe(marca, e, tmp); for (let w = 0; w < W; w++) { todas[n * W + w] = tmp[w]; conta[w][tmp[w]]++; } });
+    // Quanto cada contagem é rara em cada largura; depois a melhor largura, comparada com a melhor das outras agendas.
+    const rara = conta.map(n => { for (let c = ENTRADAS; c >= 0; c--) n[c] += n[c + 1]; return n.map(v => (v + 1) / (ref.length + 1)); });
+    let alvo = 1, w0 = 0, iguais = 1;
+    for (let w = 0; w < W; w++) if (rara[w][real[w]] < alvo) { alvo = rara[w][real[w]]; w0 = w; }
+    for (let n = 0; n < ref.length; n++) for (let w = 0; w < W; w++) if (rara[w][todas[n * W + w]] <= alvo + 1e-12) { iguais++; break; }
+    return { k: real[w0], K: ENTRADAS, atraso: real[w0 + W], p: iguais / (ref.length + 1) };
+  }
+  // Aviso pequeno demais para contar como disparo: soma os dados logo após cada entrada e compara com as outras agendas.
+  function pAviso(tx, plano) {
+    const ac = new Float64Array(plano.fim + 1), n = new Float64Array(plano.fim + 1);
+    tx.forEach((v, i) => { ac[i + 1] = ac[i] + (v || 0); n[i + 1] = n[i] + (v != null); });
+    const soma = es => es.reduce((s, e) => { const f = Math.min(plano.fim, e + DENTRO); return s + Math.log(1 + (ac[f] - ac[e]) / Math.max(1, n[f] - n[e])); }, 0), alvo = soma(plano.entradas);
+    let iguais = 1;
+    for (const e of agendas(plano.espera)) if (soma(e) >= alvo - 1e-9) iguais++;
+    return iguais / (AGENDAS + 1);
+  }
+
+  // ouvido: fração de cada segundo em que a placa ouviu o canal. Vale se quase todo trecho de 25 s teve escuta bastante.
+  function escutaValida(ouvido, fixo) {
+    let bons = 0, n = 0;
+    for (let a = 0; a + DENTRO <= ouvido.length; a += DENTRO) { n++; let s = 0; for (let i = a; i < a + DENTRO; i++) s += Math.min(1, ouvido[i]); if (s >= (fixo ? .8 * DENTRO : .8)) bons++; }
+    return n > 0 && bons >= n * .95;
+  }
+  // dados: lista de { mac, ch, env, sub }, em bytes por segundo de teste. env só tem as janelas em que ele enviou mais do que recebeu.
+  function julgarPresenca(dados, ouvido, plano, fixo) {
+    const canais = [...ouvido].filter(([, o]) => escutaValida(o, fixo)).map(([c]) => c);
+    // O mesmo endereço em dois canais são duas medições. Fica a do canal em que ele mais enviou.
+    const por = new Map();
+    let semEscuta = 0;
+    for (const d of dados) {
+      if (!canais.includes(d.ch)) { semEscuta++; continue; }
+      const t = d.sub.reduce((a, b) => a + b, 0), x = por.get(d.mac);
+      if (!x || t > x.t) por.set(d.mac, { d, t });
+    }
+    const r = [...por.values()].map(({ d }) => {
+      const o = ouvido.get(d.ch), taxa = b => b.map((v, i) => o[i] > .1 ? v / o[i] : null), tx = taxa(d.env);
+      // Quem já transmite o tempo todo só conta quando passa bem do seu próprio normal. O limite não olha as entradas.
+      const ord = tx.filter(v => v != null).sort((a, b) => a - b), disp = disparos(tx, Math.max(2500, 2.5 * (ord[ord.length >> 1] || 0)), 10, fixo ? 8 : 2);
+      return { mac: d.mac, ch: d.ch, n: disp.length, tx, disp, ...(disp.length > 1 ? pPresenca(disp, plano) : { k: 0, K: ENTRADAS, atraso: 0, p: 1 }), pa: fixo ? pAviso(taxa(d.sub), plano) : 0 };
+    });
+    const total = Math.max(1, r.filter(a => a.disp.length > 1).length), ouvidos = r.length;
+    for (const a of r) {
+      const p = Math.min(1, a.p * total);
+      a.v = p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
+      // Aviso pequeno só chega a "talvez": qualquer troca de dados do aparelho pode imitar.
+      if (a.v === 'nao' && a.pa && a.pa * ouvidos < .05) { a.v = 'talvez'; a.aviso = true; }
+    }
+    r.sort((a, b) => (b.v !== 'nao') - (a.v !== 'nao') || a.p - b.p || b.k - a.k);
+    return { aparelhos: r, total, ouvidos, canais, semEscuta };
   }
 
   // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
+  const RODADAS = 3;
+  // O mesmo corte vale em todas as telas: 30 pontos é suspeito, 15 pede para repetir, e forte só com teste repetido.
+  const nivel = (pontos, forte) => forte ? 'forte' : pontos >= 30 ? 'suspeito' : pontos >= 15 ? 'repetir' : 'nada';
+  const fixos = l => l.filter(x => x.a?.pa).map(x => x.a.pa);
   function decidir(testes, mac, canal) {
     const de = tipo => testes.filter(t => t.tipo === tipo).map(t => ({ t, a: t.aparelhos.find(x => x.mac === mac) }));
     const com = l => l.filter(x => x.a), media = l => l.reduce((x, y) => x + y, 0) / l.length;
@@ -194,45 +218,45 @@ const Analise = (() => {
         r.reagiu = luz.filter(x => x.a.v === 'reagiu').length; r.talvez = luz.filter(x => x.a.v === 'talvez').length;
         const razao = Math.exp(media(luz.map(x => Math.log(x.a.razao))));
         r.luzForte = luz.length >= RODADAS && razao > 1.05 && juntar(luz.map(x => x.a.p)) * alvos < .002;
+        // Sem o controle, é só um candidato: a conclusão espera por ele.
+        r.pendente = r.luzForte && r.controle === 'ausente';
+        if (r.pendente) r.luzForte = false;
       }
       // Objeto coberto: só vale a queda do efeito, medida no mesmo canal e repetida. "Não reagiu" sozinho não prova nada.
       const cob = com(de('coberto').filter(x => x.t.canal === c)), obj = cob.at(-1)?.t.obj || '', mesmos = cob.filter(x => (x.t.obj || '') === obj);
       if (mesmos.length) {
         const A = luz.map(x => Math.log(x.a.razao)), C = mesmos.map(x => Math.log(x.a.razao));
         r.obj = obj; r.cobertas = C.length;
-        r.queda = mesmos.at(-1).a.v === 'reagiu' || media(C) > media(A) * .5 ? 'nao' : C.length < RODADAS || A.length < RODADAS ? 'pouco' : Math.max(...C) < Math.min(...A) ? 'caiu' : 'nao';
+        r.queda = r.controle !== 'limpo' ? 'controle' : mesmos.at(-1).a.v === 'reagiu' || media(C) > media(A) * .5 ? 'nao' : C.length < RODADAS || A.length < RODADAS ? 'pouco' : Math.max(...C) < Math.min(...A) ? 'caiu' : 'nao';
       }
     }
     for (const { a } of com(de('movimento'))) { r.movFeito = true; if (a.v === 'reagiu') r.mov++; }
-    const pr = ATRASOS.map(() => ({ k: 0, K: 0, h: 0, H: 0 })), avisos = [];
-    let n = 0, junto = 1, ouvidos = 1;
-    for (const { t, a } of de('presenca')) {
-      // Rodada em que ele ficou calado também entra na soma, se a placa estava no canal dele.
-      if (!a && t.canal && t.canal !== canal) continue;
-      pr.forEach((q, i) => { const o = a?.l[i] || t.vazio[i]; for (const z of ['k', 'K', 'h', 'H']) q[z] += o[z]; });
-      n++; junto = Math.max(junto, t.total);
-      if (a?.pa) { avisos.push(a.pa); ouvidos = Math.max(ouvidos, t.ouvidos || 1); }
-      if (a?.v === 'reagiu') r.pres++;
-      if (a?.v === 'talvez') r.presTalvez++;
+    // Presença: rodadas do mesmo canal se juntam. Rodada em que ele ficou calado conta contra, se o canal foi bem ouvido.
+    const pres = de('presenca').filter(x => x.t.canais), chs = [...new Set(com(pres).map(x => x.a.ch))];
+    let melhor = null;
+    for (const c of chs) {
+      const l = pres.filter(x => x.a ? x.a.ch === c : x.t.canais.includes(c)), ps = l.map(x => x.a ? x.a.p : 1), n = l.length, alvos = Math.max(1, ...l.map(x => x.t.total));
+      const m = { n, p: Math.min(1, juntar(ps) * n * alvos), viu: l.reduce((s, x) => s + (x.a?.k || 0), 0), entradas: n * ENTRADAS,
+        pres: com(l).filter(x => x.a.v === 'reagiu').length, talvez: com(l).filter(x => x.a.v === 'talvez').length,
+        aviso: fixos(l).length > 1 && juntar(fixos(l)) * n * Math.max(1, ...l.map(x => x.t.ouvidos)) < .01 };
+      if (!melhor || m.p < melhor.p || (m.p === melhor.p && m.n > melhor.n)) melhor = m;
     }
-    if (n) {
-      const m = melhorAtraso(pr);
-      r.entradas = m.K; r.viu = m.k; r.nPres = n;
+    if (melhor) {
+      Object.assign(r, { nPres: melhor.n, viu: melhor.viu, entradas: melhor.entradas, pres: melhor.pres, presTalvez: melhor.talvez, aviso: melhor.aviso });
       // Forte exige mais de um teste, para não confiar em uma coincidência só.
-      r.presForte = n > 1 && m.p * n * junto < .002;
-      r.aviso = avisos.length > 1 && juntar(avisos) * ouvidos * n < .01;
-    }
+      r.presForte = melhor.n > 1 && melhor.p < .002;
+    } else r.entradas = pres.filter(x => x.t.canais.includes(canal)).length * ENTRADAS;
     r.forte = !!(r.luzForte || r.presForte);
-    r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
+    r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.pendente || r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
     r.porques = [
       r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
-      r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` + (r.controle === 'ausente' ? ', falta o controle' : '') : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
+      r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` : r.pendente ? `acompanhou a luz em ${r.luz} rodadas, falta o controle` : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
       r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
       r.mov ? 'transmitiu mais quando você se mexeu' : '',
       r.queda === 'caiu' && r.luzForte ? `reagiu menos nas ${r.cobertas} rodadas com o objeto coberto` : ''].filter(Boolean);
     return r;
   }
 
-  return { RODADAS, ATRASOS, ENTRADAS, SAIR, planoPresenca, julgarPresenca, decidir, posto, exposicao, sequencias, disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  return { RODADAS, ENTRADAS, SAIR, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;
