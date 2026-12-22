@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Observer</title>
 <style>
 :root{color-scheme:dark;--fundo:#060a14;--sup:#101a2c;--sup2:#1a2740;--linha:#26354f;--eixo:#435778;--tinta:#e8eefb;--tinta2:#a3b3d0;
@@ -23,7 +23,7 @@ h2{font-size:17px;font-weight:600}
 header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid var(--linha)}
 header strong{font-size:17px;margin-right:auto}
 .bt{min-height:44px;padding:0 18px;border:1px solid var(--eixo);border-radius:var(--r);background:var(--sup2);white-space:nowrap}
-.bt:hover{border-color:var(--tinta2)}
+@media(hover:hover){.bt:hover{border-color:var(--tinta2)}}
 .bt.p{background:var(--foco);border-color:var(--foco);color:var(--foco-t);font-weight:600}
 .bt.perigo{border-color:var(--critico)}
 .bt:disabled{opacity:.45;cursor:default}
@@ -55,7 +55,7 @@ main>section{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;g
 .lin .rd{font-size:14px;color:var(--tinta2);overflow-wrap:anywhere}
 .lin .chips{display:grid;gap:2px}.lin .chips b{color:var(--tinta);font-weight:500}
 .novo{font-style:normal;font-size:12px;font-weight:600;color:var(--foco-t);background:var(--foco);padding:1px 7px;margin-left:4px}
-.lin:hover{background:var(--sup2)}
+@media(hover:hover){.lin:hover{background:var(--sup2)}}
 .lin:last-child{border-bottom:0}
 .lin .nome{font-weight:500;overflow-wrap:anywhere}
 .lin .sub{color:var(--tinta2);font-size:13px;display:block;overflow-wrap:anywhere}
@@ -151,8 +151,8 @@ body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
 .canais{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .canal{display:grid;gap:2px;justify-items:start;text-align:left;min-width:132px;padding:10px 14px;border:1px solid var(--eixo);background:var(--sup2);color:var(--tinta2);font-size:14px}
 .canal b{color:var(--tinta);font-size:16px}.canal[aria-checked=true]{border-color:var(--foco);box-shadow:inset 0 0 0 1px var(--foco)}
-.provas{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
-.provas .cx{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.provas .bt{margin-top:auto}.provas p{font-size:15px}
+.provas{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.provas .cx{display:flex;flex-direction:column;gap:8px;align-items:flex-start}.provas .bt{margin-top:auto}.provas .campo{flex:none;width:100%}.provas p{font-size:15px}
 .termo{position:relative;height:12px;margin:18px 0 6px;background:linear-gradient(90deg,#1757ac,#338ced 45%,#e76624 80%,#dc3c3d)}
 .termo i{position:absolute;top:-7px;width:4px;height:26px;margin-left:-2px;background:var(--tinta);box-shadow:0 0 0 2px var(--sup);transition:left .6s}
 @media(max-width:1020px){.sondagem{grid-template-columns:minmax(0,1fr)}.radar{max-width:420px;width:100%;margin:0 auto}}
@@ -188,7 +188,7 @@ header .estado{white-space:nowrap}
 #abas{display:flex;justify-content:center;border-bottom:1px solid var(--linha);overflow-x:auto;padding:0 12px}
 #abas button{display:flex;align-items:center;gap:9px;min-height:54px;padding:0 20px;border:0;background:none;color:var(--tinta2);white-space:nowrap}
 #abas svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#abas button:hover{color:var(--tinta)}
+@media(hover:hover){#abas button:hover{color:var(--tinta)}}
 #abas [aria-current]{color:var(--tinta);font-weight:600;box-shadow:inset 0 -3px var(--foco);background:linear-gradient(0deg,#5fd4f41f,transparent)}#abas [aria-current] svg{stroke:var(--foco)}
 #abas button:focus-visible{outline-offset:-4px}
 .pilha{display:flex;flex-direction:column;gap:16px}
@@ -204,6 +204,20 @@ header .estado{white-space:nowrap}
 .provas .cx .tit{width:100%;justify-content:space-between}
 div.check{flex-wrap:wrap;gap:0;align-items:center;justify-content:space-between}div.check label{display:flex;gap:12px;flex:1;align-items:center;min-height:40px;cursor:pointer}
 #tutTexto{min-height:3em}
+/* Comportamento de aplicativo, não de página */
+html,body{overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:default}
+input,textarea,.mono{-webkit-user-select:text;user-select:text}
+main,.tab,dialog,#abas{overscroll-behavior:contain}
+button,summary,select,label{touch-action:manipulation}
+img,svg{-webkit-user-drag:none}
+.bt:active,#abas button:active,.lin:active,.canal:active,.seg button:active{filter:brightness(1.35)}
+.app ::-webkit-scrollbar{display:none}
+@media(max-width:860px){
+  body{grid-template-rows:auto 1fr auto}main{order:1}
+  #abas{order:2;justify-content:space-around;border:0;border-top:1px solid var(--linha);padding-bottom:env(safe-area-inset-bottom)}
+  #abas button{flex:1;flex-direction:column;gap:3px;padding:8px 2px;font-size:13px;justify-content:center;min-height:60px}
+  #transmissao{bottom:84px}
+}
 </style>
 </head>
 <body>
@@ -267,7 +281,7 @@ div.check{flex-wrap:wrap;gap:0;align-items:center;justify-content:space-between}
       </div>
       <div>
         <div class="filtros"><select id="fRede" aria-label="Filtrar por rede"></select>
-          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><button class="bt" id="btVarrer" style="margin-left:auto">Pausar</button></div>
+          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
         <div class="tab"><div id="cabecalho"></div><div id="lista"></div><div class="vazio" id="listaVazia"></div></div>
       </div>
     </div>
@@ -279,8 +293,12 @@ div.check{flex-wrap:wrap;gap:0;align-items:center;justify-content:space-between}
     <div class="tit"><h1>Testes</h1><p>Mude a cena e veja quem reage.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Uma câmera costuma transmitir mais quando a imagem muda. Os testes mudam a cena em ordem sorteada e mostram quem transmite no mesmo ritmo. Uma rodada sem reação não descarta câmera: 3 ou mais dão um resultado melhor.</p></details></div>
     <div class="cx acoes"><h2>Canal</h2><div id="canal" class="canais" role="radiogroup" aria-label="Canal a testar"></div></div>
     <div class="provas">
-      <div class="cx"><div class="tit"><h2>Luz</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Feche as cortinas, apague as luzes e vire a tela para o cômodo. Dura cerca de 1 minuto. Cubra com fita a luz azul da placa, que o firmware não consegue apagar.</p></details></div><p class="sec">No escuro, tela virada para o cômodo.</p><span class="acoes"><span class="gemas" id="pipsLuz" aria-hidden="true"></span><span class="sec num" id="txtLuz"></span></span><p class="alerta-luz">Pisca 1 vez por segundo. Evite perto de quem tem epilepsia fotossensível.</p><button class="bt p" id="btTeste">Iniciar</button></div>
-      <div class="cx"><div class="tit"><h2>Movimento</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Deixe a placa e o tablet em um móvel e afaste-se. Acene girando no lugar quando a tela mandar. Seu corpo também altera o sinal, então confirme com o teste de luz.</p></details></div><p class="sec">Mexa-se e pare quando a tela mandar.</p><span class="sec" id="txtMov"></span><button class="bt" id="btMov">Iniciar</button></div>
+      <div class="cx"><div class="tit"><h2>Presença</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Você entra 3 vezes, em horários sorteados. Deixe a placa e o tablet no cômodo, perto da porta, com o volume alto. Deixe seu celular fora do cômodo ou em modo avião, senão ele imita uma câmera. Se a câmera demora a disparar de novo, aumente a espera.</p></details></div><p class="sec">Para câmera que só transmite ao ver alguém.</p>
+        <label class="campo">Espera<select id="presEspera"><option value="60">1 min, teste de 7 min</option><option value="120" selected>2 min, teste de 11 min</option><option value="300">5 min, teste de 22 min</option></select></label>
+        <label class="campo">Ouvir<select id="presOnde"><option value="canal">Só o canal escolhido</option><option value="todos">Todos os canais</option></select></label>
+        <span class="sec" id="txtPres"></span><button class="bt" id="btPres">Iniciar</button></div>
+      <div class="cx"><div class="tit"><h2>Luz</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Feche as cortinas, apague as luzes e vire a tela para o cômodo. Dura cerca de 1 minuto. Cubra com fita a luz azul da placa, que o firmware não consegue apagar.</p></details></div><p class="sec">Para câmera que transmite sempre, no escuro.</p><span class="acoes"><span class="gemas" id="pipsLuz" aria-hidden="true"></span><span class="sec num" id="txtLuz"></span></span><p class="alerta-luz">Pisca 1 vez por segundo. Evite perto de quem tem epilepsia fotossensível.</p><button class="bt p" id="btTeste">Iniciar</button></div>
+      <div class="cx"><div class="tit"><h2>Movimento</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Deixe a placa e o tablet em um móvel e afaste-se. Acene girando no lugar quando a tela mandar. Seu corpo também altera o sinal, então confirme com o teste de luz.</p></details></div><p class="sec">Para câmera que transmite sempre, em cômodo claro.</p><span class="sec" id="txtMov"></span><button class="bt" id="btMov">Iniciar</button></div>
       <div class="cx"><div class="tit"><h2>Controle</h2><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Repete a medição com a tela apagada. Se alguém reagir aqui, a reação dele no teste de luz pode ser coincidência.</p></details></div><p class="sec">Tela apagada. Ninguém deveria reagir.</p><span class="sec" id="txtCtl"></span><button class="bt" id="btControle">Iniciar</button></div>
     </div>
     <div class="cx" id="resultados"></div>

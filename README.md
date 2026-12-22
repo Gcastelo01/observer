@@ -4,7 +4,7 @@ Detector de câmeras escondidas com ESP32-S3 Super Mini e um tablet Android. En 
 
 A placa escuta quanto cada aparelho Wi-Fi transmite. A tela do tablet pisca em uma ordem sorteada. Se o tráfego de um aparelho acompanha a luz, ele provavelmente está vendo a tela.
 
-**O que já foi testado:** a escuta funcionou na placa real, com lâmpadas smart. Ainda falta testar com uma câmera de verdade.
+**O que já foi testado:** a escuta funcionou na placa real, com lâmpadas smart e com uma câmera Wi-Fi que só transmite ao detectar pessoas. O teste de presença só foi testado com dados simulados.
 
 ## 1. Gravar a placa
 
@@ -40,10 +40,10 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 ## 4. Ensaiar em casa
 
 1. Deixe um celular velho transmitindo com um aplicativo de câmera IP, no Wi-Fi de **2,4 GHz**, e assista ao vídeo em outro aparelho.
-2. Em **Radar**, espere uns 2 minutos. O celular deve aparecer enviando muito.
-3. Em **Testes**, no escuro, faça o de **Luz** pelo menos 3 vezes, com a tela virada para a câmera. O painel soma as rodadas. Depois faça o de **Movimento**, com a placa e o tablet parados em um móvel.
-4. Ainda em **Testes**, faça o **Controle**. Ninguém deve reagir.
-5. Cubra a câmera e use **Localizar > Testar com o objeto coberto**. A reação deve sumir.
+2. Em **Radar**, espere uns 2 minutos e passe na frente da câmera. Quem transmite forte fica marcado, com horário e duração, mesmo depois de se calar.
+3. Em **Testes**, comece por **Presença**: deixe a placa e o tablet no cômodo, saia e entre quando ouvir três bipes. Serve para câmera que só transmite ao ver alguém. Faça 2 vezes, com seu celular fora do cômodo ou em modo avião.
+4. Se a câmera transmite o tempo todo, use **Luz**, no escuro, pelo menos 3 vezes, e depois **Controle**. Ninguém deve reagir no controle.
+5. Se ela reagiu à luz, cubra a câmera e use **Localizar > Testar com o objeto coberto**. A reação deve sumir.
 6. Repita com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
 ## O que ele não vê
@@ -52,7 +52,8 @@ Abra `painel/painel.html` no Chrome ou no Edge e toque em **Conectar placa**. O 
 |---|---|
 | Wi-Fi de 5 GHz | Só a busca na rede, se estiver na mesma rede e sem isolamento |
 | Cartão SD, desligada ou com fio | Só a busca visual, na aba Olhar |
-| Vídeo em ritmo constante, ou que só transmite de vez em quando | O teste de luz pode falhar. Use as outras abas |
+| Só transmite ao ver alguém | Teste de presença |
+| Vídeo em ritmo constante | Os testes podem falhar. Use Rede e Olhar |
 | Wi-Fi 6 ou transmissão com várias antenas | A placa pode não conseguir medir |
 
 Nenhum resultado prova que um lugar não tem câmera.

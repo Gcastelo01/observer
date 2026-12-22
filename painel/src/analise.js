@@ -71,6 +71,40 @@ const Analise = (() => {
     for (let i = 1; i < ps.length; i++) { termo *= m / i; soma += termo; }
     return ps.length ? Math.min(1, Math.exp(-m) * soma) : 1;
   }
-  return { SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  // Teste de presença, para câmeras que só transmitem quando veem alguém.
+  // Um disparo é um envio forte que começa depois de um tempo de silêncio.
+  // taxas: bytes por segundo em cada fração de tempo, ou null quando a placa não ouviu aquele canal.
+  function disparos(taxas, limite, silencio) {
+    const d = [];
+    let ultimo = -Infinity;
+    taxas.forEach((v, i) => { if (v == null || v <= limite) return; if (i - ultimo > silencio) d.push(i); ultimo = i; });
+    return d;
+  }
+  // Teste exato: chance de os disparos caírem por acaso em k ou mais das K entradas,
+  // sabendo que houve T trechos com disparo em um total de N trechos.
+  function acaso(k, K, T, N) {
+    const c = (n, r) => { if (r < 0 || r > n) return 0; let x = 1; for (let i = 1; i <= r; i++) x *= (n - r + i) / i; return x; };
+    let p = 0;
+    for (let i = k; i <= Math.min(K, T); i++) p += c(K, i) * c(N - K, T - i);
+    return Math.min(1, p / c(N, T));
+  }
+  // janelas: { ini, fim, dentro } em frações. Conta em quantas houve disparo.
+  function presenca(disp, janelas) {
+    const r = { k: 0, K: 0, h: 0, H: 0 };
+    for (const j of janelas) { const houve = disp.some(i => i >= j.ini && i < j.fim); if (j.dentro) { r.K++; r.k += houve; } else { r.H++; r.h += houve; } }
+    return { ...r, p: acaso(r.k, r.K, r.k + r.h, r.K + r.H) };
+  }
+  // O envio pode vir na hora ou depois do clipe pronto. Fica o melhor atraso, corrigido pelo número de tentativas.
+  function melhorAtraso(l) {
+    const ps = l.map(r => acaso(r.k, r.K, r.k + r.h, r.K + r.H)), i = ps.indexOf(Math.min(...ps)), { k, K, h, H } = l[i];
+    return { k, K, h, H, i, p: Math.min(1, ps[i] * l.length) };
+  }
+  // Só pesa na correção quem disparou o bastante para poder dar resultado.
+  const testavel = a => a.l.some(r => acaso(Math.min(r.K, r.k + r.h), r.K, r.k + r.h, r.K + r.H) < .05);
+  function vereditoPresenca(r, testados) {
+    const p = Math.min(1, r.p * Math.max(1, testados));
+    return p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
+  }
+  return { disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;

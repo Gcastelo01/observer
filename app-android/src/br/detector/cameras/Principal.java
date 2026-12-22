@@ -34,10 +34,18 @@ public class Principal extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(6, 10, 20));
+        getWindow().setStatusBarColor(Color.rgb(6, 10, 20));
+        getWindow().setNavigationBarColor(Color.rgb(6, 10, 20));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setHapticFeedbackEnabled(false);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setTextZoom(100);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         web.setWebChromeClient(new WebChromeClient());
         // O painel nunca navega para fora do próprio arquivo.
@@ -57,6 +65,13 @@ public class Principal extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (esperandoPermissao) aposPermissao();
+    }
+
+    /** Voltar desfaz um passo no painel. No começo, só esconde o aplicativo, sem soltar a placa. */
+    @Override public void onBackPressed() {
+        web.evaluateJavascript("window.voltar ? voltar() : false", new ValueCallback<String>() {
+            @Override public void onReceiveValue(String r) { if (!"true".equals(r)) moveTaskToBack(true); }
+        });
     }
 
     @Override protected void onDestroy() {
