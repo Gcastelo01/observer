@@ -50,8 +50,22 @@ const novo = (comodo = 'Sala') => ({ comodo, meus: {}, nomes: {}, comodos: {}, l
 let salvo = novo();
 try { salvo = Object.assign(salvo, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } catch (e) {}
 const comodo = (n = salvo.comodo) => salvo.comodos[n] ||= { sinal: {}, testes: [], checks: {}, notas: '', escuta: 0 };
-let tSalvar;
-const salvar = () => { clearTimeout(tSalvar); tSalvar = setTimeout(() => { if (!demo) try { localStorage.setItem(CHAVE, JSON.stringify(salvo)); } catch (e) {} }, 300); };
+// Um pedido novo nunca adia o que já está marcado: o radar pede várias vezes por segundo.
+let tSalvar = null, salvaEm = 0, avisouCheio = false;
+function gravar() {
+  clearTimeout(tSalvar); tSalvar = null;
+  if (demo) return;
+  try { localStorage.setItem(CHAVE, JSON.stringify(salvo)); avisouCheio = false; }
+  catch (e) { if (!avisouCheio) { avisouCheio = true; alertar('Não consegui salvar. Exporte o relatório para não perder o que fez.'); } }
+}
+function salvar(espera = 300) {
+  const quando = Date.now() + espera;
+  if (tSalvar && salvaEm <= quando) return;
+  clearTimeout(tSalvar); salvaEm = quando; tSalvar = setTimeout(gravar, espera);
+}
+const ESPERA_RADAR = 2000;   // o que chega sozinho da placa pode esperar mais
+document.addEventListener('visibilitychange', () => { if (document.hidden && tSalvar) gravar(); });
+addEventListener('pagehide', () => { if (tSalvar) gravar(); });
 
 const aps = new Map(), ests = new Map();
 let modo = 'idle', canalAgora = 0, demo = false, temTof = false, seguindo = null, teste = null;
@@ -98,7 +112,7 @@ function anotarEnvio(e, u, seg) {
   if (v.reg) {
     v.reg.fim = agora; v.reg.b = v.sub; v.reg.tam = v.n ? Math.round(v.sub / v.n) : 0;
     Object.assign(salvo.eventos[e.mac] || {}, { bss: e.bss, rede: aps.get(e.bss)?.ssid || '', ch: e.ch, rssi: Math.round(e.rssi) });
-    salvar();
+    salvar(ESPERA_RADAR);
   }
 }
 // Transmissão que não para, de qualquer marca. Pode ser vídeo, áudio ou outro fluxo. Fica registrado mesmo depois que ele para.
@@ -108,7 +122,7 @@ function anotarContinuo(e) {
   const agora = Date.now(), g = salvo.continuos ||= {}, l = g[e.mac] ||= [], u = l.at(-1);
   if (u && agora - u.fim < 45000 && u.comodo === salvo.comodo) { u.fim = agora; u.taxa = Math.round(u.taxa * .9 + r.taxa * .1); u.contado = malLido(e); }
   else { l.push({ ini: agora - 120000, fim: agora, comodo: salvo.comodo, taxa: Math.round(r.taxa), contado: malLido(e) }); if (l.length > 10) l.shift(); }
-  salvar();
+  salvar(ESPERA_RADAR);
 }
 // O trecho mais longo; em empate, o mais recente.
 const fluxoDe = (mac, comodo) => (salvo.continuos?.[mac] || []).filter(x => !comodo || x.comodo === comodo).reduce((m, x) => !m || x.fim - x.ini >= m.fim - m.ini ? x : m, null);
@@ -194,7 +208,13 @@ function receber(linha) {
   if (linha[0] !== '{') return;
   let m;
   try { m = JSON.parse(linha); } catch (e) { return; }
-  if (m.e === 'hello') { temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwPlaca = m.fw; fwAntigo = m.fw === '1.0'; fwVelho = ['1.0', '1.1', '1.2', '1.3'].includes(m.fw); estadoLigacao(true); desenharTof(); }
+  ouviPlaca = performance.now(); pediu = 0;
+  if (m.e === 'hello') {
+    // Com algo em andamento o painel nunca pede HELLO. Se ele chega, a placa reiniciou e esqueceu o que fazia.
+    if (teste || medindo || lanOcupada || seguindo) largar('A placa reiniciou. Repita o que estava fazendo.');
+    if (muda) { muda = false; alertar(''); }
+    modo = 'idle'; tof.ligado = false;
+    temTof = !!m.tof; pausado = false; setTimeout(() => { if (telaAtual === 'escutar') retomar(); }, 300); placaMac = m.mac || null; fwPlaca = m.fw; fwAntigo = m.fw === '1.0'; fwVelho = ['1.0', '1.1', '1.2', '1.3'].includes(m.fw); estadoLigacao(true); desenharTof(); }
   else if (m.e === 'mode') { modo = m.m; canalAgora = m.ch; botoes(); if (teste && m.m === 'idle') teste.cancelar('A placa parou de ouvir durante o teste. Repita.'); }
   else if (m.e === 'ap') {
     let s = '';
@@ -266,14 +286,42 @@ function janela(m) {
     const f = F.at(-1); f[1] += u.sub; f[2] += u.des; f[3] += seg;
     while (e.serie.length > 320 || (e.serie[0] && Date.now() - e.serie[0][0] > 60000)) e.serie.shift();
   }
-  if (modo === 'scan') { comodo().escuta += seg; salvar(); }
+  if (modo === 'scan') { comodo().escuta += seg; salvar(ESPERA_RADAR); }
   if (medindo) medindo.ouvidos.add(m.ch);
   if (teste) teste.janela(m, m.t - m.dt / 2 + defas);
 }
 
 // ------------------------------------------------------------ conexão
 let porta = null;
+// A placa fala o tempo todo enquanto ouve, e responde a todo comando de escuta. Silêncio longo é placa travada.
+// A busca na rede tem pausas: só entrar no Wi-Fi leva até 20 s.
+const MUDA = 5000, MUDA_REDE = 45000;
+let ouviPlaca = 0, pediu = 0, muda = false, conferiuEm = 0, chamouEm = 0;
+// Encerra o que dependia da placa, para nada ficar esperando por ela.
+function largar(msg) {
+  modo = 'idle'; seguindo = null;
+  teste?.cancelar();
+  if (medindo) { pararMedida(); desenharInv(); dizerInv(msg); }
+  if (lanOcupada) { lanOcupada = false; lanMsg = ''; desenharLan(); }
+  alertar(msg); botoes();
+}
+function conferirPlaca() {
+  const t = performance.now(), parado = t - conferiuEm > 3000;
+  conferiuEm = t;
+  if (!porta || demo) { muda = false; return; }
+  // O tablet dormiu ou o app ficou em segundo plano: dá tempo de ler o que ficou na fila.
+  if (parado) { ouviPlaca = t; if (pediu) pediu = t; return; }
+  if (muda) { if (t - chamouEm > 3000) { chamouEm = t; porta.enviar('\nHELLO\n'); } return; }
+  if (!$('#luz').classList.contains('on')) return;
+  const espera = lanOcupada ? MUDA_REDE : MUDA;
+  if (t - ouviPlaca < espera || !(lanOcupada || modo !== 'idle' || teste || medindo || (pediu && t - pediu > espera))) return;
+  muda = true; chamouEm = 0;
+  largar('A placa parou de responder. Solte o cabo e ligue de novo.');
+  estadoLigacao(false);
+}
 function mandar(t) {
+  if (muda) { alertar('A placa parou de responder. Solte o cabo e ligue de novo.'); return false; }
+  if (porta && /^(SCAN|LOCK|STOP|LAN)/.test(t)) pediu ||= performance.now();
   if (porta) porta.enviar(t + '\n');
   else alertar('Conecte a placa, ou use a demonstração para conhecer o painel.');
   return !!porta;
@@ -287,11 +335,11 @@ function pedaco(t) {
 }
 function estadoLigacao(ok) {
   $('#luz').className = 'ponto' + (demo ? ' demo' : ok ? ' on' : '');
-  $('#ligacao').textContent = demo ? 'Dados inventados' : ok ? 'En Taro Adun! Placa conectada' : 'Placa desconectada';
+  $('#ligacao').textContent = demo ? 'Dados inventados' : ok ? 'En Taro Adun! Placa conectada' : muda ? 'Placa sem resposta' : 'Placa desconectada';
   document.body.classList.toggle('on', ok && !demo); document.body.classList.toggle('demo', demo);
-  $('#btConectar').hidden = ok;
+  $('#btConectar').hidden = ok || muda;   // com o cabo ligado, conectar de novo não resolve
   $('#btDemo').textContent = demo ? 'Sair da demonstração' : 'Demonstração';
-  $('#btDemo').hidden = ok && !demo;
+  $('#btDemo').hidden = (ok || muda) && !demo;
 }
 function alertar(t) {
   const a = $('#alerta');
@@ -300,7 +348,7 @@ function alertar(t) {
   if (t) { a.scrollIntoView({ block: 'nearest' }); alertar.t = setTimeout(() => a.hidden = true, 12000); }
 }
 function perdeu() {
-  porta = null; modo = 'idle'; seguindo = null; pararMedida(); teste?.cancelar('A placa foi desconectada. O teste foi descartado.');
+  porta = null; muda = false; pediu = 0; modo = 'idle'; seguindo = null; pararMedida(); teste?.cancelar('A placa foi desconectada. O teste foi descartado.');
   if (lanOcupada) { lanOcupada = false; desenharLan(); }
   temTof = false; desenharTof(); estadoLigacao(false); botoes();
 }
@@ -1170,7 +1218,7 @@ function exportar() {
 }
 
 // ------------------------------------------------------------ dados brutos, para refazer as contas depois
-const VERSAO_APP = '2.1', CHAVE_BRUTO = 'detector-bruto';
+const VERSAO_APP = '2.1.1', CHAVE_BRUTO = 'detector-bruto';
 let bruto = [], fwPlaca = '';
 try { bruto = JSON.parse(localStorage.getItem(CHAVE_BRUTO) || '[]'); } catch (e) {}
 // Só guarda os segundos com dados: [segundo, bytes].
@@ -1216,6 +1264,7 @@ let demoT = null, reserva = null, reservaBruto = [];
 function entrarDemo() {
   if (porta) return;
   alertar('');
+  if (tSalvar) gravar();
   reserva = JSON.stringify(salvo); reservaBruto = bruto; bruto = [];
   demo = true;
   salvo = novo('Quarto');
@@ -1475,6 +1524,7 @@ $('#btZerar').onclick = () => {
   d.showModal();
 };
 setInterval(atualizar, 1000);
+setInterval(conferirPlaca, 1000);
 setInterval(bipe, 50);
 preencherComodos(); estadoLigacao(false); botoes(); desenharTof(); abrir('escutar');
 if (window.Android) document.body.classList.add('app');
