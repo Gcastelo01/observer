@@ -55,7 +55,7 @@ Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu a
 2. No escuro, use **Luz** pelo menos 3 vezes e depois **Controle > Luz**. Ninguém deve reagir no controle.
 3. Se ela reagiu à luz, use **Localizar > Testar com o objeto coberto**. São 3 rodadas descobertas e 3 cobertas. É uma pista, então confirme olhando o objeto.
 
-Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
+Em **Rede**, toque em **Procurar na rede**, com o tablet no seu Wi-Fi. Compare a lista com os aparelhos que você tem em casa. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
 **Câmera que grava ao ouvir barulho**
 
@@ -80,6 +80,16 @@ Dá para pular entre os passos. O tempo de 5 minutos é uma meta, ainda não med
 O botão fica em **Radar** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.
 
 A comparação pode errar o cômodo, principalmente perto de paredes. Quem tem sinal parecido em dois cômodos aparece nos dois. Meça pelo menos dois cômodos.
+
+## Busca na rede
+
+No tablet, a busca é feita pelo próprio aplicativo, sem senha e sem a placa. O tablet precisa estar no Wi-Fi do lugar. Ele chama todos os endereços, escuta os anúncios dos aparelhos (ONVIF, UPnP, mDNS, NetBIOS e protocolos de câmeras) e pergunta às portas abertas o que são. Cada palpite aparece com o motivo.
+
+A placa também faz a busca, em redes de 2,4 GHz. É a única opção no computador, e no tablet ela completa a lista com o endereço físico de cada aparelho. A partir do firmware 1.5, ela espera mais por celulares dormindo e não perde portas quando uma demora.
+
+A busca só descobre e identifica. Ela não testa senhas, não explora falhas e não abre vídeo. A permissão de internet do Android existe só para isso: o aplicativo não envia nada para fora.
+
+Se só o roteador responder, a rede deve isolar os hóspedes. O app avisa que não dá para ver, e isso não conta como limpo.
 
 ## Olhar
 

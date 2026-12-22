@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.detector.cameras" android:versionCode="14" android:versionName="2.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="br.detector.cameras" android:versionCode="15" android:versionName="2.3">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+    <!-- Só para a busca na rede local. O app não fala com a internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <application android:label="Observer" android:icon="@drawable/icone" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".Principal" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"

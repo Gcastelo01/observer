@@ -322,13 +322,15 @@ img,svg{-webkit-user-drag:none}
   </section>
 
   <section data-tela="rede" hidden>
-    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz. Marca nenhuma é descartada: quem não diz o que é aparece como não identificado.</p></details></div>
+    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Pergunta a cada aparelho o que ele é, sem tentar senhas nem abrir vídeo. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. Não acha câmera em outra rede, nem a que só grava no cartão. Quem não diz o que é aparece como não identificado. No tablet, a busca não precisa da placa. A placa só entra em redes de 2,4 GHz.</p></details></div>
+    <div class="cx" id="redeTablet" hidden><div class="acoes"><button class="bt p" id="btTablet">Procurar na rede</button><span class="sec">O tablet precisa estar no Wi-Fi do lugar. Leva uns 15 segundos.</span></div></div>
+    <details id="redePlaca"><summary class="sec" style="cursor:pointer;padding:12px 0">Completar com a placa, para ver o endereço de cada um</summary>
     <form class="cx acoes" id="formRede">
       <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
       <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>
       <button class="bt p" id="btRede">Procurar câmeras</button>
     </form>
-    <p class="sec">A senha não fica gravada.</p>
+    <p class="sec">A senha não fica gravada.</p></details>
     <div id="lanEstado"></div>
     <div class="tab" id="lanLista"></div>
   </section>
@@ -21043,7 +21045,7 @@ const f = fluxoDe(e.mac);
 function avaliar(e) {
   if (e.mac === placaMac) return { nivel: 'placa', pontos: -2, porques: ['é a placa que você está usando'] };
   if (salvo.meus[e.mac]) return { nivel: 'meu', pontos: -1, porques: ['marcado como conhecido'] };
-  const { p, q } = pistas(e), t = reacoes(e.mac), h = salvo.lan?.hosts?.find(h => h.mac === e.mac), nh = h && nivelHost(h);
+  const { p, q } = pistas(e), t = reacoes(e.mac), h = hostDe(e.mac), nh = h && nivelHost(h);
   if (nh?.nivel === 'suspeito') q.push(...nh.porques.slice(0, 2));
   // O que ele diz na rede é pista, nunca conclusão: um gravador de vídeo não prova que há câmera neste cômodo.
   // Envio isolado fica só no histórico: quase todo aparelho faz isso.
@@ -21419,7 +21421,7 @@ function checarEscuta(mac) {
   }, 1000);
 }
 function ficha(mac) {
-  const d = $('#gaveta'), host = salvo.lan?.hosts?.find(h => h.mac === mac);
+  const d = $('#gaveta'), host = hostDe(mac);
   if (!ests.has(mac) && !host) return;
   fichaMac = mac;
   const vai = t => () => { d.close(); t(); };
@@ -21446,7 +21448,7 @@ function ficha(mac) {
 }
 function fichaViva() {
   if (!$('#gaveta').open || !fichaMac) return;
-  const mac = fichaMac, e = ests.get(mac), fab = fabricante(mac), host = salvo.lan?.hosts?.find(h => h.mac === mac);
+  const mac = fichaMac, e = ests.get(mac), fab = fabricante(mac), host = hostDe(mac);
   const a = e ? avaliar(e) : nivelHost(host);
   $('#gAval').replaceChildren(selo(a.nivel, e ? rotuloDe(mac, a.nivel) : a.rotulo), a.porques.length ? el('p', { class: 'sec' }, a.porques.join('; ') + '.') : el('p', { class: 'sec' }, testado(mac) ? 'Não reagiu nos testes feitos.' : 'Ainda não passou por um teste. Isso não quer dizer que está limpo.'), ['forte', 'suspeito', 'repetir'].includes(a.nivel) ? el('p', {}, 'Sugestão: ' + proximo(mac) + '.') : '');
   if (e) {
@@ -21848,58 +21850,142 @@ function tom(hz, volume, dur) {
 // ------------------------------------------------------------ tela Rede
 let lanOcupada = false, lanMsg = '';
 const PORTA_VIDEO = { 554: 'RTSP', 8554: 'RTSP', 10554: 'RTSP', 34567: 'XMEye', 37777: 'Dahua', 8899: 'ONVIF', 2020: 'ONVIF da Tapo', 8800: 'Tapo', 1935: 'RTMP', 9000: 'Reolink' };
+const SEM_MAC = '000000000000';
+// Repetidor de sinal empresta o próprio endereço a quem está atrás dele. Aí o endereço não identifica ninguém.
+const repete = mac => (salvo.lan?.hosts || []).filter(h => h.mac === mac).length > 1;
+const temMac = h => h.mac !== SEM_MAC && !repete(h.mac);
+const hostDe = mac => repete(mac) ? undefined : salvo.lan?.hosts?.find(h => h.mac === mac);
+const RX_CAM = /ip ?cam|net ?cam|web ?cam|\bcam(era)?\b|câmera|hikvision|dahua|\bnvr\b|\bdvr\b|mjpg|hipcam|doorbell|video ?server|\bmibo\b|ezviz|reolink|foscam/i;
+// O que o aparelho parece ser, pelo que ele mesmo disse. Cada regra: tipo, peso, teste e o motivo mostrado.
+const TIPOS_REDE = [
+  ['TV', 80, /smart ?tv|\btv\b|bravia|\broku\b|webos|tizen|chromecast|fire ?tv/i, x => 'se identifica como ' + x],
+  ['Impressora', 80, /print|deskjet|officejet|laserjet|epson|\bbrother\b/i, x => 'se identifica como ' + x],
+  ['Caixa de som', 80, /sonos|\becho\b|alexa|google (home|nest)|nest (mini|audio)|homepod|soundbar/i, x => 'se identifica como ' + x + '. Tem microfone'],
+  ['Videogame', 80, /playstation|xbox|nintendo/i, x => 'se identifica como ' + x],
+  ['Celular ou tablet', 60, /galaxy|iphone|ipad|android|\bpixel\b|\bmoto\b|redmi|\bpoco\b/i, x => 'o nome dele é ' + x + '. Celular também pode servir de câmera'],
+  ['Computador', 60, /desktop|laptop|notebook|macbook|\bimac\b|\bpc\b|windows/i, x => 'o nome dele é ' + x],
+];
+const SERVICO_TIPO = { _androidtvremote2: 'TV', '_amzn-wplay': 'TV', _sonos: 'Caixa de som', _ipp: 'Impressora', _printer: 'Impressora', '_pdl-datastream': 'Impressora', _workstation: 'Computador', _smb: 'Computador', '_companion-link': 'Aparelho da Apple', _airplay: 'TV ou caixa de som', _raop: 'TV ou caixa de som', '_spotify-connect': 'TV ou caixa de som', _googlecast: 'TV ou caixa de som', _hap: 'Casa inteligente', _matter: 'Casa inteligente', _esphomelib: 'Casa inteligente' };
 function nivelHost(h) {
-  const q = [];
-  let p = 0;
+  const q = [], tipos = {};
+  let p = 0, certo = 0;   // certo: indício que o próprio aparelho deu, e não só uma porta
+  const cam = (n, t) => { p += n; if (n >= 80) certo += n; q.push(t); }, tipo = (t, n, por) => { if (!tipos[t] || n > tipos[t]) tipos[t] = n; if (por && !q.includes(por)) q.push(por); };
+  const le = (x, n = 0) => { for (const [t, peso, rx, diz] of TIPOS_REDE) if (rx.test(x)) return tipo(t, peso + n, diz(x)); };
   for (const s of h.svc) {
-    if (s.p === 'onvif') { p += 100; q.push('se anuncia como câmera (ONVIF)' + (s.x.trim() ? ': ' + decodificar(s.x.trim()) : '')); }
-    if (s.p === 'p2p') { p += 90; q.push('responde ao protocolo de minicâmeras P2P'); }
-    if (s.p === 'tplink') { const c = /camera|doorbell/i.test(s.x); if (c) p += 100; q.push((c ? 'diz que é câmera TP-Link: ' : 'diz que é ') + s.x); }
-    if (s.p === 'dahua') { p += 100; q.push('se anuncia como câmera da família Dahua, Imou ou Intelbras' + (s.x ? ': ' + s.x : '')); }
-    if (s.p === 'mdns' && !s.x) q.push('respondeu com um serviço desconhecido');
-    else if (s.p === 'mdns') { p += s.x === '_hap' ? 5 : 80; q.push(s.x === '_hap' ? 'é um aparelho de casa inteligente (HomeKit)' : 'anuncia serviço de vídeo'); }
-    if (s.p === 'ssdp') { if (s.x) q.push('se identifica como ' + s.x); if (/camera|ipcam|nvr|dvr/i.test(s.x)) p += 80; }
+    const x = decodificar((s.x || '').trim());
+    if (s.p === 'onvif') cam(100, 'responde como câmera (ONVIF)' + (x ? ': ' + x : ''));
+    if (s.p === 'p2p') cam(90, 'responde ao protocolo de minicâmeras P2P');
+    if (s.p === 'tplink') { if (/camera|doorbell/i.test(x)) cam(100, 'diz que é câmera TP-Link: ' + x); else tipo('Casa inteligente', 80, 'diz que é ' + x); }
+    if (s.p === 'dahua') cam(100, 'se anuncia como câmera da família Dahua, Imou ou Intelbras' + (x ? ': ' + x : ''));
+    if (s.p === 'hikvision') cam(100, 'se anuncia como câmera ou gravador Hikvision' + (x ? ': ' + x : ''));
+    if (s.p === 'xmeye') cam(90, 'responde ao protocolo de câmeras e gravadores XMEye');
+    if (s.p === 'miio') tipo('Casa inteligente', 50, 'responde como aparelho Xiaomi. A marca também faz câmeras');
+    if (s.p === 'tuya') tipo('Casa inteligente', 50, 'se anuncia como aparelho Tuya. A marca também faz câmeras');
+    if (s.p === 'mdns') {
+      const [v, ...r] = x.split(' '), n = r.join(' ');
+      if (/^_(rtsp|onvif|axis-video)$/.test(v)) cam(80, 'anuncia serviço de vídeo');
+      else if (!x) q.push('respondeu com um serviço desconhecido');
+      else { if (SERVICO_TIPO[v]) tipo(SERVICO_TIPO[v], 60, n ? 'se anuncia como ' + n : v === '_hap' ? 'é um aparelho de casa inteligente (HomeKit)' : ''); if (n) { le(n); if (RX_CAM.test(n)) cam(80, 'o nome dele fala em câmera'); } }
+    }
+    if (['ssdp', 'upnp', 'modelo', 'wsd', 'nome', 'netbios'].includes(s.p) && x) {
+      if (RX_CAM.test(x)) cam(80, 'se identifica como ' + x);
+      else if (s.p === 'netbios') tipo('Computador', 60, 'o nome dele é ' + x);
+      else if (s.p === 'wsd' && /computer/i.test(x)) tipo('Computador', 80);
+      else if (s.p !== 'nome') { le(x, s.p === 'upnp' || s.p === 'modelo' ? 15 : 0); if (s.p !== 'wsd' && !q.some(t => t.includes(x))) q.push('se identifica como ' + x); }
+    }
   }
+  const nome = h.nome || h.svc.find(s => s.p === 'nome')?.x || '';
+  if (nome) { le(nome); if (RX_CAM.test(nome)) cam(40, 'o nome dele na rede é ' + nome); else if (!q.some(t => t.includes(nome))) q.push('o nome dele na rede é ' + nome); }
+  const mudas = [];
   for (const o of h.portas) {
-    if (/^(554|8554|10554)$/.test(o.p) && o.ok) { p += 90; q.push(`transmite vídeo na porta ${o.p}`); }
-    else if (PORTA_VIDEO[o.p]) { p += 35; q.push(`porta ${o.p} aberta (usada por ${PORTA_VIDEO[o.p]})`); }
-    else { q.push(`porta ${o.p} aberta` + (o.x ? ': ' + o.x : '')); if (/ipcam|netcam|webcam|camera|hikvision|dahua|dvr|nvr|goahead|mjpg/i.test(o.x)) p += 40; }
+    const x = o.x || '', n = +o.p;
+    if (/ip webcam|droidcam/i.test(x)) cam(100, `é um celular servindo de câmera, na porta ${n}: ${x}`);
+    else if ([554, 8554, 10554, 7070].includes(n) && o.ok && !/airtunes/i.test(x)) cam(90, `transmite vídeo na porta ${n}`);
+    else if (n === 4747) cam(35, 'porta 4747 aberta (usada pelo DroidCam)');
+    else if (PORTA_VIDEO[n]) cam(35, `porta ${n} aberta (usada por ${PORTA_VIDEO[n]})`);
+    else if (x) { if (RX_CAM.test(x)) cam(40, `porta ${n}: ${x}`); else { le(x, n === 8001 ? 15 : 0); if (!q.some(t => t.includes(x))) q.push(`porta ${n}: ${x}`); if (/goahead/i.test(x)) p += 15; } if (/TPRI-DEVICE|tapo/i.test(x)) cam(30, 'usa certificado da TP-Link, comum nas câmeras Tapo'); }
+    else mudas.push(n);
+    if ([515, 631, 9100].includes(n)) tipo('Impressora', 50); if ([139, 445, 3389].includes(n)) tipo('Computador', 40); if (n === 62078) tipo('Aparelho da Apple', 80, 'tem a porta de sincronia do iPhone e do iPad'); if (n === 6668) tipo('Casa inteligente', 40, 'usa a porta dos aparelhos Tuya');
   }
-  const f = fabricante(h.mac);
-  if (f.tipo === 'camera') { p += 40; q.unshift('fabricante de câmeras'); }
-  // Identificado só quando você reconheceu, ou quando ele mesmo diz o que é. Fabricante do chip não basta.
-  const disse = h.ip === salvo.lan?.gw || h.svc.some(s => (s.p === 'ssdp' || s.p === 'tplink') && s.x.trim()) || h.portas.some(o => /\|\s*\S|^[^|]*\btv\b/i.test(o.x || ''));
-  const nivel = h.mac === placaMac ? 'placa' : salvo.meus[h.mac] ? 'meu' : p >= 30 ? 'suspeito' : 'nada', video = nivel === 'suspeito' && p >= 80;
-  const semNome = nivel === 'nada' && !disse;
-  return { semNome, video, rotulo: semNome ? 'Não identificado' : video ? 'Serviço de vídeo' : nivel === 'nada' ? 'Diz o que é' : ROTULO[nivel], nivel, pontos: p + (semNome ? 20 : 0), porques: q };
+  if (mudas.length) q.push(`${mudas.length === 1 ? 'porta aberta' : 'portas abertas'} sem resposta: ${mudas.sort((a, b) => a - b).join(', ')}`);
+  if (h.ip === salvo.lan?.gw) tipo('Roteador', 200);
+  if (temMac(h)) { const f = fabricante(h.mac); if (f.tipo === 'camera') { p += 40; q.unshift('fabricante de câmeras'); } }
+  else if (h.mac !== SEM_MAC) q.push('está atrás de um repetidor, então o endereço mostrado não é o dele');
+  let [qual, peso] = Object.entries(tipos).sort((a, b) => b[1] - a[1])[0] || ['', 0];
+  // Porta de vídeo em quem já disse ser outra coisa pesa pouco. Quem se declara câmera continua câmera.
+  if (peso >= 60 && !certo && p < 80) p = Math.min(p, 20);
+  if (certo || p >= 60) qual = 'Câmera';
+  if (qual === 'Câmera' && !certo) qual = 'Talvez câmera';
+  const nivel = h.mac === placaMac ? 'placa' : h.sei || temMac(h) && salvo.meus[h.mac] ? 'meu' : p >= 30 ? 'suspeito' : 'nada', video = nivel === 'suspeito' && certo > 0;
+  const semNome = nivel === 'nada' && !qual;
+  return { tipo: qual, semNome, video, rotulo: semNome ? 'Não identificado' : video ? 'Serviço de vídeo' : nivel === 'nada' ? 'Diz o que é' : ROTULO[nivel], nivel, pontos: p + (semNome ? 20 : 0), porques: q.filter((t, i) => !q.some((o, k) => k !== i && (o === t ? k < i : o.startsWith(t + ':')))) };
 }
 const decodificar = t => { try { return decodeURIComponent(t); } catch (e) { return t; } };
-function host(ip) { let h = salvo.lan.hosts.find(h => h.ip === ip); if (!h) salvo.lan.hosts.push(h = { ip, mac: '000000000000', svc: [], portas: [] }); return h; }
+const nomeHost = h => { const n = nivelHost(h), dito = h.nome || h.svc.find(s => s.p === 'nome' || s.p === 'netbios')?.x; return (temMac(h) && salvo.nomes[h.mac]) || (h.ip === salvo.lan?.gw ? 'Roteador' : [n.tipo, dito].filter(Boolean).join(', ')) || (temMac(h) ? nomeDe(h.mac) : 'Não identificado'); };
+function host(ip) { let h = salvo.lan.hosts.find(h => h.ip === ip); if (!h) salvo.lan.hosts.push(h = { ip, mac: SEM_MAC, svc: [], portas: [] }); return h; }
+// A busca do tablet e a da placa se completam: o tablet acha e identifica mais, e a placa lê o endereço de cada um.
+let tabletBusca = false, tabletMsg = '';
+const podeTablet = () => !!window.Android?.buscarRede || demo;
+const redeIsola = l => !!l?.completa && l.hosts.filter(h => h.ip !== l.gw).length <= (l.fonte === 'tablet' ? 0 : 1);
+function buscarTablet() {
+  if (tabletBusca) return;
+  tabletBusca = true; tabletMsg = 'Procurando aparelhos…'; desenharLan();
+  clearTimeout(buscarTablet.t); buscarTablet.t = setTimeout(() => { if (tabletBusca) receberLan({ k: 'fail', c: 1, fonte: 'tablet' }); }, 90000);
+  if (demo) porta.enviar('REDE'); else Android.buscarRede();
+}
+window.redeDados = b64 => receberLan({ ...JSON.parse(decodeURIComponent(escape(atob(b64)))), fonte: 'tablet' });
 function receberLan(m) {
-  if (m.k === 'fail') { lanOcupada = false; lanMsg = ''; if (!m.c) alertar('A placa não conseguiu entrar no Wi-Fi. Confira nome e senha, e se a rede tem 2,4 GHz.'); }
-  if (m.k === 'join') { salvo.lan = { ssid: $('#ssid').value, quando: Date.now(), ip: m.ip, gw: m.gw, parcial: !!m.parcial, completa: false, hosts: [] }; lanMsg = 'Conectada. Procurando aparelhos…'; }
-  if (!salvo.lan) return desenharLan();
-  if (m.k === 'host') host(m.ip).mac = m.m;
-  if (m.k === 'svc') host(m.ip).svc.push({ p: m.p, x: m.x });
-  if (m.k === 'port') host(m.ip).portas.push({ p: m.p, ok: m.ok, x: m.x });
-  if (m.k === 'prog') lanMsg = m.f === 'arp' ? `Procurando aparelhos, ${Math.round(m.n / m.de * 100)}%` : m.f === 'serv' ? 'Perguntando quem é câmera…' : `Conferindo aparelho ${m.n + 1} de ${m.de}`;
-  if (m.k === 'done') { lanOcupada = false; salvo.lan.completa = !m.c; lanMsg = ''; }
-  salvar(); desenharLan();
+  const t = m.fonte === 'tablet', msg = x => { if (t) tabletMsg = x; else lanMsg = x; }, acabou = () => { if (t) tabletBusca = false; else lanOcupada = false; msg(''); };
+  if (m.k === 'fail') { acabou(); if (!m.c) alertar(t ? 'O tablet não está em um Wi-Fi. Conecte-o à rede do lugar e tente de novo.' : 'A placa não conseguiu entrar no Wi-Fi. Confira nome e senha, e se a rede tem 2,4 GHz.'); }
+  if (m.k === 'join') {
+    const a = salvo.lan, mesma = a && a.gw === m.gw && Date.now() - a.quando < 3600000;
+    // Mesma rede, outra fonte: completa a lista. Senão, começa outra e guarda só o que você já explicou.
+    if (mesma && a.fonte !== (t ? 'tablet' : 'placa')) a.antes = a.completa;
+    else salvo.lan = { ssid: t ? '' : $('#ssid').value, fonte: t ? 'tablet' : 'placa', quando: Date.now(), ip: m.ip, gw: m.gw, completa: false, calados: [], hosts: [], sei: a?.gw === m.gw ? Object.fromEntries((a.hosts || []).filter(h => h.sei || h.mac !== SEM_MAC && mesma).map(h => [h.ip, [h.sei, mesma ? h.mac : SEM_MAC]])) : {} };
+    salvo.lan.parcial = !!m.parcial; msg(t ? 'Procurando aparelhos…' : 'Conectada. Procurando aparelhos…');
+  }
+  const l = salvo.lan;
+  if (!l) return desenharLan();
+  const novoHost = ip => { const tinha = l.hosts.some(h => h.ip === ip), h = host(ip); if (!tinha && l.sei?.[ip]) { h.sei = l.sei[ip][0] || undefined; h.mac = l.sei[ip][1] || SEM_MAC; } return h; };
+  if (m.k === 'host') { const h = novoHost(m.ip); if (m.m) h.mac = m.m; }
+  if (m.k === 'svc') { const h = novoHost(m.ip); if (!h.svc.some(s => s.p === m.p && s.x === m.x)) h.svc.push({ p: m.p, x: m.x }); }
+  if (m.k === 'port') { const h = novoHost(m.ip), o = h.portas.find(o => o.p === m.p); if (!o) h.portas.push({ p: m.p, ok: m.ok, x: m.x }); else if (m.ok && !o.ok || m.x && !o.x) Object.assign(o, { ok: m.ok || o.ok, x: m.x || o.x }); }
+  if (m.k === 'nome') novoHost(m.ip).nome = m.x;
+  if (m.k === 'calado') (l.calados ||= []).push(m.x);
+  if (m.k === 'prog') msg({ arp: t ? 'Procurando aparelhos…' : `Procurando aparelhos, ${Math.round(m.n / m.de * 100)}%`, serv: 'Perguntando quem é câmera…', portas: `Conferindo ${m.de} aparelhos…`, quem: 'Perguntando o que cada um é…' }[m.f] || `Conferindo aparelho ${m.n + 1} de ${m.de}`);
+  if (m.k === 'done') { acabou(); l.completa = !m.c || !!l.antes; delete l.sei; }
+  salvar(m.k === 'done' ? 300 : 2000); desenharLan();
+  if (m.k === 'done' && naVistoria()) desenharVist();
+}
+function textoLan(l) {
+  const outros = l.hosts.filter(h => h.ip !== l.gw).length, sem = l.hosts.filter(h => nivelHost(h).semNome).length, c = l.calados?.length ? ` O roteador ainda conhece ${l.calados.slice(0, 8).join(', ')}, sem resposta agora.` : '';
+  return !l.completa ? 'A última busca foi interrompida. A lista está incompleta.'
+    : redeIsola(l) ? 'Não dá para ver os outros aparelhos. O roteador deve isolar os hóspedes. Isso não quer dizer que está limpo.' + c
+    : `${outros + (l.hosts.length > outros)} aparelhos responderam` + (sem ? `, ${sem} sem identificação. Confira esses um por um.` : '. Todos disseram o que são.') + (l.parcial ? ' A rede é grande, e só uma parte foi conferida.' : '') + c;
 }
 function desenharLan() {
   $('#btRede').disabled = lanOcupada;
+  $('#redeTablet').hidden = !podeTablet(); $('#btTablet').disabled = tabletBusca;
+  $('#redePlaca').open ||= !podeTablet(); $('#redePlaca>summary').hidden = !podeTablet();
   const l = salvo.lan, e = $('#lanEstado');
-  if (lanOcupada) e.replaceChildren(el('p', { role: 'status' }, lanMsg));
+  if (lanOcupada || tabletBusca) e.replaceChildren(el('p', { role: 'status' }, tabletBusca ? tabletMsg : lanMsg));
   else if (!l) e.replaceChildren();
-  else {
-    const outros = l.hosts.filter(h => h.ip !== l.gw).length;
-    const txt = !l.completa ? 'A última busca foi interrompida. A lista está incompleta.' : outros <= 1 ? 'Quase nada apareceu. Provavelmente o roteador isola os hóspedes, então esta busca não prova que não há câmeras.' : `Busca completa na rede ${l.ssid}: ${l.hosts.length} aparelhos, ${l.hosts.filter(h => nivelHost(h).semNome).length} não identificados. Confira esses um por um.` + (l.parcial ? ' A rede é grande, e só a parte próxima da placa foi conferida.' : '');
-    e.replaceChildren(el('p', { class: outros <= 1 || !l.completa ? 'nota' : '' }, txt));
-  }
+  else e.replaceChildren(el('p', { class: redeIsola(l) || !l.completa ? 'nota' : '' }, textoLan(l)));
   $('#lanLista').replaceChildren(...(l?.hosts || []).map(h => [h, nivelHost(h)]).sort((a, b) => b[1].pontos - a[1].pontos).map(([h, a]) =>
-    el('button', { class: 'lin', onclick: () => h.mac !== '000000000000' && ficha(h.mac), style: 'min-width:640px;grid-template-columns:minmax(220px,1.2fr) minmax(260px,2fr) 118px' },
-      el('span', {}, el('span', { class: 'nome' }, h.ip === l.gw ? 'Roteador' : h.mac === '000000000000' ? 'Endereço não lido' : nomeDe(h.mac)), el('span', { class: 'sub num' }, h.ip + (h.mac === '000000000000' ? '' : ', ' + doisPontos(h.mac)))),
-      el('span', { class: 'sec', style: 'font-size:14px;overflow-wrap:anywhere' }, a.porques.join('; ') || 'não respondeu a nenhuma pergunta'), selo(a.nivel, a.rotulo))));
+    el('button', { class: 'lin', onclick: () => temMac(h) && ests.has(h.mac) ? ficha(h.mac) : fichaHost(h), style: 'min-width:640px;grid-template-columns:minmax(220px,1.2fr) minmax(260px,2fr) 118px' },
+      el('span', {}, el('span', { class: 'nome' }, nomeHost(h)), el('span', { class: 'sub num' }, h.ip + (h.mac === SEM_MAC ? '' : ', ' + doisPontos(h.mac)))),
+      el('span', { class: 'sec', style: 'font-size:14px;overflow-wrap:anywhere' }, a.porques.join('; ') || 'está na rede, mas não disse nada de si'), selo(a.nivel, a.rotulo))));
+}
+// Quem só apareceu na rede: pode estar em 5 GHz ou no cabo, onde a placa não ouve.
+function fichaHost(h) {
+  const d = $('#gaveta'), a = nivelHost(h), sabe = a.nivel === 'meu';
+  fichaMac = null;
+  d.replaceChildren(...[
+    el('div', { class: 'gtopo' }, el('div', {}, el('h2', { id: 'gTitulo' }, nomeHost(h)), el('p', { class: 'mono sec' }, h.ip + (h.mac === SEM_MAC ? '' : ', ' + doisPontos(h.mac)))), el('button', { class: 'bt', onclick: () => d.close(), 'aria-label': 'Fechar detalhes' }, 'Fechar')),
+    selo(a.nivel, a.rotulo), ...a.porques.map(t => el('p', { class: 'sec' }, t[0].toUpperCase() + t.slice(1) + '.')),
+    el('div', { class: 'acoes' }, el('button', { class: 'bt' + (sabe ? '' : ' p'), onclick: () => { if (sabe) { delete h.sei; if (temMac(h)) delete salvo.meus[h.mac]; } else if (temMac(h)) salvo.meus[h.mac] = 'Explicado'; else h.sei = true; salvar(); desenharLan(); fichaHost(h); } }, sabe ? 'Desfazer' : 'Sei o que é')),
+    el('p', { class: 'sec', style: 'margin-top:16px' }, 'Para achar o objeto, desligue um aparelho do lugar e busque de novo. O que sumir da lista é ele.')]);
+  if (!d.open) d.showModal();
 }
 
 // ------------------------------------------------------------ tela Olhar
@@ -22035,7 +22121,9 @@ function desenharVist() {
     : el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: pontoVist }, `Ouvir ponto ${vist.pontos + 1}`), el('span', { class: 'sec' }, vist.pontos ? 'Leve o tablet e a placa para outro canto e deixe parados.' : 'Deixe o tablet e a placa parados.'));
   const passo = [() => [
     medindo ? ponto : vist.pontos ? null : el('ol', { class: 'passos' }, el('li', {}, 'Ponha o tablet e a placa perto da cama.'), el('li', {}, 'Desligue o Wi-Fi do seu celular e ligue a lanterna quando o silêncio acabar.'), el('li', {}, 'Toque em Começar, apague a luz e fique em silêncio.')),
-    medindo ? el('p', { class: 'sec' }, 'Procure um brilho vermelho e escute um clique.') : vist.pontos ? null : el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: () => { audio ||= new AudioContext(); audio.resume(); vist.ini = Date.now(); pontoVist(); } }, 'Começar')),
+    medindo ? el('p', { class: 'sec' }, 'Procure um brilho vermelho e escute um clique.') : vist.pontos ? null : el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: () => { audio ||= new AudioContext(); audio.resume(); vist.ini = Date.now(); pontoVist();
+      // A busca na rede corre junto, sem a placa. De quebra, faz aparelho quieto responder e ser ouvido.
+      if (window.Android?.buscarRede && !lanOcupada && !(salvo.lan?.completa && Date.now() - salvo.lan.quando < 3600000)) buscarTablet(); } }, 'Começar')),
     vist.pontos ? itemOlhar([clique[0], 'Ouviu um clique ou viu um brilho vermelho?', clique[2]], desenharVist, [['limpo', 'Não'], ['estranho', 'Sim']]) : null,
     vist.pontos ? el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: () => vai(1) }, 'Ir para a lanterna')) : null],
   () => [ponto,
@@ -22048,7 +22136,7 @@ function desenharVist() {
     const r = resumo(salvo.comodo, c), l = salvo.lan;
     return [vist.pontos < PONTOS_INV || medindo ? ponto : null,
       ...(vist.pontos ? listaInv(d, desenharVist) : []),
-      el('h3', {}, 'Rede do lugar'), el('div', { class: 'acoes', style: 'margin-top:0' }, el('span', { class: 'sec', style: 'flex:1' }, !l ? 'Ainda não conferida. Basta uma vez por casa.' : l.completa ? `Conferida: ${l.hosts.length} aparelhos, ${l.hosts.filter(h => nivelHost(h).nivel === 'suspeito').length} para investigar.` : 'A busca ficou incompleta.'), el('button', { class: 'bt', onclick: () => { d.close(); abrir('rede'); } }, 'Abrir Rede')),
+      el('h3', {}, 'Rede do lugar'), el('div', { class: 'acoes', style: 'margin-top:0' }, el('span', { class: 'sec', style: 'flex:1' }, tabletBusca ? 'Procurando…' : !l ? 'Ainda não conferida. Basta uma vez por casa.' : !l.completa || redeIsola(l) ? textoLan(l) : `${l.hosts.length} aparelhos, ${l.hosts.filter(h => nivelHost(h).nivel === 'suspeito').length} para investigar e ${l.hosts.filter(h => nivelHost(h).semNome).length} sem identificação.`), el('button', { class: 'bt', onclick: () => { d.close(); abrir('rede'); } }, 'Abrir Rede')),
       el('h3', {}, 'Até agora'), el('p', {}, selo(r.nivel, r.rotulo)), r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null,
       el('p', { class: 'sec' }, 'Nenhum resultado garante que não há câmera.'),
       el('div', { class: 'acoes' }, el('button', { class: 'bt p', disabled: !!medindo || !vist.pontos, onclick: () => { vist.fim = Date.now(); c.vist = { ini: vist.ini, fim: vist.fim, pontos: vist.pontos }; salvar(); d.close(); abrir('relatorio'); } }, 'Terminar cômodo'))];
@@ -22120,6 +22208,7 @@ function resumo(n, c) {
   // Sem radar completo, sem teste válido ou sem a busca visual, dizer "nada encontrado" seria prometer demais.
   const pres = c.testes.filter(t => t.tipo === 'presenca' && t.ouvidos), avaliou = pres.some(t => medeTudo(t) && t.completos?.length) || (a.provocar >= 1 && c.testes.some(t => t.tipo === 'luz' && medeTudo(t)));
   const inv = c.inv?.length ? Analise.inventario(invs(), n).aqui.filter(x => !conhecido(x.mac)) : [];
+  if (redeIsola(salvo.lan)) falta[falta.indexOf('rede')] = 'rede, que isola os hóspedes e não deixa ver';
   // A vistoria rápida troca os testes longos por lente, silêncio e inventário. Eles viram opcionais.
   const rapida = (c.vist || vist?.comodo === n && vist.pontos) && c.inv?.length >= PONTOS_INV;
   if (rapida) { if (c.vist) feito.unshift(`vistoria rápida em ${Math.max(1, Math.round((c.vist.fim - c.vist.ini) / 60000))} min`); for (let i = falta.length; i--;) if (/^(radar|teste de luz)/.test(falta[i])) falta.splice(i, 1); }
@@ -22134,7 +22223,7 @@ function telaRelatorio() {
   const ns = COMODOS.filter(n => salvo.comodos[n] && comecou(salvo.comodos[n]));
   const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento|inventário|teste de som|vistoria/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.rotulo)),
     ...r.ev.map(t => el('p', {}, t)), r.soltos ? el('p', { class: 'sec' }, `${r.soltos} ${r.soltos === 1 ? 'aparelho enviou' : 'aparelhos enviaram'} dados só por instantes. É comum, e fica no histórico de cada um.`) : null, r.feito.length ? el('p', { class: 'sec' }, 'Feito: ' + r.feito.join('; ') + '.') : null, r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null, c.notas ? el('p', { style: 'white-space:pre-wrap;margin-top:6px' }, c.notas) : null); });
-  if (salvo.lan) { const s = salvo.lan.hosts.filter(h => nivelHost(h).nivel === 'suspeito'); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + salvo.lan.ssid), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar e ${salvo.lan.hosts.filter(h => nivelHost(h).semNome).length} não identificados.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
+  if (salvo.lan) { const s = salvo.lan.hosts.filter(h => nivelHost(h).nivel === 'suspeito'); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + (salvo.lan.ssid || 'do lugar')), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar e ${salvo.lan.hosts.filter(h => nivelHost(h).semNome).length} não identificados.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
   $('#relatorio').replaceChildren(...(nos.length ? nos : [el('div', { class: 'cx sec' }, 'Nada registrado ainda. O que você fizer em cada cômodo aparece aqui.')]));
 }
 function exportar() {
@@ -22143,7 +22232,7 @@ function exportar() {
     l.push(n.toUpperCase() + ': ' + r.rotulo.toLowerCase(), ...r.ev, ...(r.soltos ? [`${r.soltos} aparelhos enviaram dados só por instantes.`] : []), 'Feito: ' + (r.feito.join('; ') || 'nada'), 'Falta: ' + (r.falta.join('; ') || 'nada'));
     for (const t of c.testes) l.push(`  ${new Date(t.quando).toLocaleString('pt-BR')} ${NOME_TESTE[t.tipo]}, ${t.canal ? 'canal ' + t.canal : 'canais ' + (t.canais || []).join(', ')}: ` + (t.aparelhos.map(a => `${doisPontos(a.mac)} ${RESP[a.v][1].toLowerCase()} (p=${a.p.toFixed(4)})`).join(', ') || 'sem tráfego suficiente'));
     if (c.notas) l.push('Anotações: ' + c.notas); l.push(''); }
-  if (salvo.lan) { l.push('REDE ' + salvo.lan.ssid + (salvo.lan.completa ? '' : ' (busca incompleta)')); for (const h of salvo.lan.hosts) l.push(`  ${h.ip} ${doisPontos(h.mac)} ${nomeDe(h.mac)}, ${fabricante(h.mac).nome}: ${nivelHost(h).rotulo.toLowerCase()}. ${nivelHost(h).porques.join('; ')}`); l.push(''); }
+  if (salvo.lan) { l.push('REDE ' + (salvo.lan.ssid || 'DO LUGAR') + (salvo.lan.completa ? '' : ' (busca incompleta)')); for (const h of salvo.lan.hosts) l.push(`  ${h.ip} ${h.mac === SEM_MAC ? '' : doisPontos(h.mac) + ' '}${nomeHost(h)}${temMac(h) ? ', ' + fabricante(h.mac).nome : ''}: ${nivelHost(h).rotulo.toLowerCase()}. ${nivelHost(h).porques.join('; ')}`); l.push(''); }
   l.push('Nada encontrado não significa que não existe câmera.');
   const txt = l.join('\n');
   if (window.Android) return Android.compartilhar(txt);
@@ -22152,7 +22241,7 @@ function exportar() {
 }
 
 // ------------------------------------------------------------ dados brutos, para refazer as contas depois
-const VERSAO_APP = '2.2', CHAVE_BRUTO = 'detector-bruto';
+const VERSAO_APP = '2.3', CHAVE_BRUTO = 'detector-bruto';
 let bruto = [], fwPlaca = '';
 try { bruto = JSON.parse(localStorage.getItem(CHAVE_BRUTO) || '[]'); } catch (e) {}
 // Só guarda os segundos com dados: [segundo, bytes].
@@ -22221,12 +22310,12 @@ function entrarDemo() {
   const longe = mac => salvo.comodo === 'Quarto' ? 0 : parseInt(mac.slice(-1), 16) % 2 ? -14 : 8;
   let m = 'idle', ch = 1, roda = null, ini = performance.now(), tofOn = false;
   const manda = o => receber(JSON.stringify(o));
-  const lan = () => {
+  const lan = fonte => {
     const passos = [{ k: 'join', ip: '192.168.0.50', gw: '192.168.0.1', ch: 6, parcial: 0 }, { k: 'prog', f: 'arp', n: 120, de: 508 }, { k: 'prog', f: 'arp', n: 400, de: 508 },
       { k: 'host', ip: '192.168.0.1', m: R1 }, { k: 'host', ip: '192.168.0.12', m: ap[0][0] }, { k: 'host', ip: '192.168.0.20', m: ap[3][0] }, { k: 'host', ip: '192.168.0.31', m: ap[4][0] },
       { k: 'prog', f: 'serv', n: 0, de: 1 }, { k: 'svc', ip: '192.168.0.12', p: 'p2p', x: '' }, { k: 'prog', f: 'port', n: 1, de: 4 }, { k: 'port', ip: '192.168.0.1', p: 80, ok: 1, x: 'Roteador' },
       { k: 'port', ip: '192.168.0.12', p: 554, ok: 1, x: '' }, { k: 'prog', f: 'port', n: 3, de: 4 }, { k: 'port', ip: '192.168.0.20', p: 8080, ok: 1, x: 'Smart TV' }, { k: 'done', n: 4, c: 0 }];
-    passos.forEach((p, i) => setTimeout(() => demo && manda({ e: 'lan', ...p }), 350 * (i + 1)));
+    passos.forEach((p, i) => setTimeout(() => demo && (fonte ? receberLan({ ...p, m: undefined, fonte }) : manda({ e: 'lan', ...p })), 350 * (i + 1)));
   };
   porta = { enviar(t) {
     for (const l of t.trim().split('\n')) { const [c, a] = l.split('\t');
@@ -22234,6 +22323,7 @@ function entrarDemo() {
       if (c === 'SCAN') { m = 'scan'; roda = a ? a.split(',').map(parseFloat) : null; ch = roda ? roda[0] : 1; }
       if (c === 'LOCK') { m = 'lock'; ch = +a; }
       if (c === 'STOP') m = 'idle';
+      if (c === 'REDE') { lan('tablet'); continue; }
       if (c === 'LAN') { m = 'idle'; lan(); }
       if (c === 'TOF') tofOn = a === '1';
       manda({ e: 'mode', m, ch }); }
@@ -22256,7 +22346,7 @@ function entrarDemo() {
   porta.enviar('HELLO'); estadoLigacao(true); preencherComodos(); atualizar(); desenharLan(); desenharChecks();
 }
 function sairDemo() {
-  clearInterval(demoT); pararMedida(); teste?.cancelar(); demo = false; porta = null; modo = 'idle'; seguindo = null; lanOcupada = false; temTof = false;
+  clearInterval(demoT); pararMedida(); teste?.cancelar(); demo = false; porta = null; modo = 'idle'; seguindo = null; lanOcupada = tabletBusca = false; temTof = false;
   tof = { a: [], s: [], base: null, ligado: false }; $('#tofCaixa').replaceChildren();
   salvo = JSON.parse(reserva); bruto = reservaBruto; limparMemoria(); preencherComodos(); estadoLigacao(false); botoes(); desenharTof(); desenharLan(); desenharChecks(); atualizar();
 }
@@ -22278,7 +22368,7 @@ const FEITOS = [['escutar', 'Radar'], ['provocar', 'Teste de luz'], ['rede', 'Re
 function andamento(n = salvo.comodo) {
   const c = salvo.comodos[n] || { escuta: 0, testes: [], checks: {} }, porCanal = {};
   for (const t of c.testes) if (t.tipo === 'luz' && (t.medidos ?? t.total)) porCanal[t.canal] = (porCanal[t.canal] || 0) + 1;
-  return { escutar: Math.min(1, c.escuta / META_ESCUTA), provocar: Math.min(1, Math.max(0, ...Object.values(porCanal)) / RODADAS), rede: salvo.lan?.completa ? 1 : 0, olhar: CHECKS.filter(([k]) => c.checks[k]).length / CHECKS.length };
+  return { escutar: Math.min(1, c.escuta / META_ESCUTA), provocar: Math.min(1, Math.max(0, ...Object.values(porCanal)) / RODADAS), rede: salvo.lan?.completa && !redeIsola(salvo.lan) ? 1 : 0, olhar: CHECKS.filter(([k]) => c.checks[k]).length / CHECKS.length };
 }
 $('#abas').append(...TELAS.map(([id, t, ic]) => { const b = el('button', { id: 'ir-' + id, onclick: () => abrir(id) }); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONE[ic]}</svg>`; b.append(t); return b; }));
 function abrir(id) {
@@ -22441,6 +22531,7 @@ const fechouMedida = () => {
 };
 $('#inventario').onclose = $('#vistoria').onclose = fechouMedida;
 $('#btVist').onclick = abrirVist;
+$('#btTablet').onclick = buscarTablet;
 $('#btMov').onclick = () => rodarTeste('movimento', canalTeste);
 $('#btParar').onclick = () => teste?.cancelar();
 $('#btSeguir').onclick = seguir;

@@ -6,11 +6,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.hardware.usb.*;
+import android.net.*;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.*;
+import java.net.Inet4Address;
+import java.net.NetworkInterface;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -49,6 +53,7 @@ public class Principal extends Activity {
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setBlockNetworkLoads(true);
         web.setWebChromeClient(new WebChromeClient());
         // O painel nunca navega para fora do próprio arquivo.
         web.setWebViewClient(new WebViewClient() {
@@ -88,6 +93,7 @@ public class Principal extends Activity {
     @Override protected void onDestroy() {
         if (atual == this) atual = null;
         fechar();
+        if (rede != null) rede.parar = true;
         escrita.shutdown();
         web.destroy();
         super.onDestroy();
@@ -159,6 +165,39 @@ public class Principal extends Activity {
         }.start();
     }
 
+    // ---------------------------------------------------------------- busca na rede em que o tablet está
+    private volatile Rede rede;
+    private void daRede(String json) { js("redeDados('" + Base64.encodeToString(json.getBytes(java.nio.charset.StandardCharsets.UTF_8), Base64.NO_WRAP) + "')"); }
+
+    private void buscarRede() {
+        if (rede != null) return;
+        final ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        for (final Network n : cm.getAllNetworks()) {
+            NetworkCapabilities c = cm.getNetworkCapabilities(n);
+            LinkProperties l = cm.getLinkProperties(n);
+            if (c == null || l == null || c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue;
+            int eu = 0, prefixo = 24, gw = 0;
+            for (LinkAddress a : l.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address) { eu = Rede.numero(a.getAddress().getAddress()); prefixo = a.getPrefixLength(); }
+            for (RouteInfo r : l.getRoutes()) if (r.isDefaultRoute() && r.getGateway() instanceof Inet4Address) gw = Rede.numero(r.getGateway().getAddress());
+            if (eu == 0) continue;
+            NetworkInterface placa = null;
+            try { placa = NetworkInterface.getByName(l.getInterfaceName()); } catch (java.net.SocketException e) { }
+            final Rede r = rede = new Rede(eu, prefixo, gw, placa, new Rede.Saida() { @Override public void diz(String j) { daRede(j); } });
+            new Thread("busca-rede") {
+                @Override public void run() {
+                    WifiManager.MulticastLock t = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createMulticastLock("observer");
+                    // Wi-Fi sem internet não é a rede padrão do Android: prende o app nela durante a busca.
+                    cm.bindProcessToNetwork(n);
+                    try { t.acquire(); r.run(); }
+                    catch (RuntimeException e) { daRede("{\"e\":\"lan\",\"k\":\"fail\",\"c\":0,\"fonte\":\"tablet\"}"); }
+                    finally { if (t.isHeld()) t.release(); cm.bindProcessToNetwork(null); rede = null; }
+                }
+            }.start();
+            return;
+        }
+        daRede("{\"e\":\"lan\",\"k\":\"fail\",\"c\":0,\"fonte\":\"tablet\"}");
+    }
+
     private void fechar() {
         UsbDeviceConnection c = conexao;
         conexao = null;
@@ -180,6 +219,9 @@ public class Principal extends Activity {
                 byte[] b = t.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 c.bulkTransfer(saida, b, b.length, 1000);
             } });
+        }
+        @JavascriptInterface public void buscarRede() {
+            runOnUiThread(new Runnable() { public void run() { Principal.this.buscarRede(); } });
         }
         @JavascriptInterface public void brilho(final boolean maximo) {
             runOnUiThread(new Runnable() { public void run() {

@@ -44,7 +44,7 @@ static HWCDC painelUSB;  // funciona mesmo com "USB CDC On Boot" desligado
 
 #include "confirmacoes.h"
 
-static const char *VERSAO = "1.4";
+static const char *VERSAO = "1.5";
 static const int PINO_SDA = 8, PINO_SCL = 9;
 static const int PINO_LED = 48;  // luz colorida (WS2812) da Super Mini; a azul é do carregador e não tem pino
 static const uint32_t JANELA_MS = 200;
@@ -356,10 +356,11 @@ static bool lerLinha(String &saida) {
   }
   return false;
 }
-// Durante a busca na rede, guarda o próximo comando e interrompe a busca.
+// Só um comando de escuta, ou outra busca, interrompe a busca na rede. Ele fica guardado para depois.
 static bool interrompido() {
   String l;
-  if (!cancelar && lerLinha(l)) { pendente = l; cancelar = true; }
+  while (!cancelar && lerLinha(l))
+    if (l.startsWith("SCAN") || l.startsWith("LOCK") || l.startsWith("STOP") || l.startsWith("LAN")) { pendente = l; cancelar = true; }
   return cancelar;
 }
 
@@ -379,18 +380,18 @@ static esp_err_t arpPerguntar(void *c) {
   }
   return ESP_OK;
 }
+// Guarda tudo o que está na tabela agora, e não só o último lote: celular dormindo responde com atraso.
 static esp_err_t arpColher(void *c) {
   PedidoArp *a = (PedidoArp *)c;
-  for (int i = a->de; i < a->ate; i++) {
-    ip4_addr_t ip;
-    ip.addr = htonl(a->base + i);
+  for (size_t i = 0; i < ARP_TABLE_SIZE; i++) {
+    ip4_addr_t *ip;
+    struct netif *nif;
     struct eth_addr *m;
-    const ip4_addr_t *achado;
-    if (etharp_find_addr(a->nif, &ip, &m, &achado) < 0) continue;
+    if (!etharp_get_entry(i, &ip, &nif, &m) || nif != a->nif) continue;
     bool novo = true;
-    for (int k = 0; k < nVizinhos; k++) if (vizinhos[k].ip == ip.addr) novo = false;
+    for (int k = 0; k < nVizinhos; k++) if (vizinhos[k].ip == ip->addr) novo = false;
     if (novo && nVizinhos < 254) {
-      vizinhos[nVizinhos].ip = ip.addr;
+      vizinhos[nVizinhos].ip = ip->addr;
       memcpy(vizinhos[nVizinhos++].mac, m->addr, 6);
     }
   }
@@ -460,41 +461,44 @@ static void sondarPortas(uint32_t ip) {
   for (int base = 0; base < N_PORTAS; base += LOTE) {
     int s[LOTE], n = min(LOTE, N_PORTAS - base);
     for (int i = 0; i < n; i++) s[i] = abrir(ip, PORTAS[base + i]);
+    // Primeiro espera por todas do lote, depois pergunta uma a uma: porta lenta não faz perder as outras.
+    bool aberta[LOTE] = {};
     uint32_t t0 = millis();
     while (millis() - t0 < 700) {
       fd_set w;
       FD_ZERO(&w);
       int maior = -1;
-      for (int i = 0; i < n; i++) if (s[i] >= 0) { FD_SET(s[i], &w); maior = max(maior, s[i]); }
+      for (int i = 0; i < n; i++) if (s[i] >= 0 && !aberta[i]) { FD_SET(s[i], &w); maior = max(maior, s[i]); }
       if (maior < 0) break;
       struct timeval tv = {0, 100000};
       if (select(maior + 1, nullptr, &w, nullptr, &tv) <= 0) continue;
       for (int i = 0; i < n; i++) {
-        if (s[i] < 0 || !FD_ISSET(s[i], &w)) continue;
+        if (s[i] < 0 || aberta[i] || !FD_ISSET(s[i], &w)) continue;
         int erro = 0;
         socklen_t l = sizeof(erro);
         getsockopt(s[i], SOL_SOCKET, SO_ERROR, &erro, &l);
-        if (!erro) {
-          uint16_t p = PORTAS[base + i];
-          String txt;
-          bool confirmado = false;
-          if (p == 554 || p == 8554 || p == 10554) {
-            String r = perguntar(s[i], "OPTIONS rtsp://" + ipTexto(ip) + ":" + String(p) + "/ RTSP/1.0\r\nCSeq: 1\r\n\r\n", 900);
-            confirmado = r.startsWith("RTSP/");
-            if (confirmado) txt = trecho(r, "server:", "\r\n");
-          } else if (p == 80 || p == 81 || p == 88 || p == 8080 || p == 8000 || p == 5000) {
-            String r = perguntar(s[i], "GET / HTTP/1.0\r\nHost: " + ipTexto(ip) + "\r\n\r\n", 900);
-            confirmado = r.startsWith("HTTP/");
-            txt = trecho(r, "server:", "\r\n");
-            String t = trecho(r, "<title>", "</title>");
-            if (t.length()) txt += (txt.length() ? " | " : "") + t;
-          }
-          fila = "{\"e\":\"lan\",\"k\":\"port\",\"ip\":\"" + ipTexto(ip) + "\",\"p\":" + String(p) + ",\"ok\":" + (confirmado ? "1" : "0") + ",\"x\":\"" + limpo(txt) + "\"}";
-          enviar();
-        }
+        if (!erro) { aberta[i] = true; continue; }
         close(s[i]);
         s[i] = -1;
       }
+    }
+    for (int i = 0; i < n && !interrompido(); i++) if (aberta[i]) {
+      uint16_t p = PORTAS[base + i];
+      String txt;
+      bool confirmado = false;
+      if (p == 554 || p == 8554 || p == 10554) {
+        String r = perguntar(s[i], "OPTIONS rtsp://" + ipTexto(ip) + ":" + String(p) + "/ RTSP/1.0\r\nCSeq: 1\r\n\r\n", 900);
+        confirmado = r.startsWith("RTSP/");
+        if (confirmado) txt = trecho(r, "server:", "\r\n");
+      } else if (p == 80 || p == 81 || p == 88 || p == 8080 || p == 8000 || p == 5000) {
+        String r = perguntar(s[i], "GET / HTTP/1.0\r\nHost: " + ipTexto(ip) + "\r\n\r\n", 900);
+        confirmado = r.startsWith("HTTP/");
+        txt = trecho(r, "server:", "\r\n");
+        String t = trecho(r, "<title>", "</title>");
+        if (t.length()) txt += (txt.length() ? " | " : "") + t;
+      }
+      fila = "{\"e\":\"lan\",\"k\":\"port\",\"ip\":\"" + ipTexto(ip) + "\",\"p\":" + String(p) + ",\"ok\":" + (confirmado ? "1" : "0") + ",\"x\":\"" + limpo(txt) + "\"}";
+      enviar();
     }
     for (int i = 0; i < n; i++) if (s[i] >= 0) close(s[i]);
   }
@@ -663,15 +667,16 @@ static void buscarNaRede(const String &ssid, const String &senha) {
   // 1. Quem está na rede (ARP). A tabela do chip é pequena, então vai de 8 em 8.
   nVizinhos = 0;
   PedidoArp a = {(struct netif *)esp_netif_get_netif_impl(WiFi.STA.netif()), base, 0, 0};
-  for (int volta = 0; volta < 2; volta++) {
+  for (int volta = 0; volta < 3; volta++) {
     for (int i = 1; i < total && !interrompido(); i += 8) {
       a.de = i;
       a.ate = min(i + 8, total);
       esp_netif_tcpip_exec(arpPerguntar, &a);
-      delay(90);
-      esp_netif_tcpip_exec(arpColher, &a);
-      if (i % 32 == 1) progresso("arp", volta * total + i, total * 2);
+      // Colhe duas vezes por lote, porque a tabela só guarda 10 respostas.
+      for (int k = 0; k < 2; k++) { delay(50); esp_netif_tcpip_exec(arpColher, &a); }
+      if (i % 32 == 1) progresso("arp", volta * total + i, total * 3);
     }
+    for (int k = 0; k < 10 && !interrompido(); k++) { delay(50); esp_netif_tcpip_exec(arpColher, &a); }
   }
   for (int i = 0; i < nVizinhos; i++) {
     fila = "{\"e\":\"lan\",\"k\":\"host\",\"ip\":\"" + ipTexto(vizinhos[i].ip) + "\",\"m\":\"";

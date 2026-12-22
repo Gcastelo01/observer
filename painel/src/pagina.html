@@ -322,13 +322,15 @@ img,svg{-webkit-user-drag:none}
   </section>
 
   <section data-tela="rede" hidden>
-    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>A placa entra no Wi-Fi e pergunta a cada aparelho o que ele oferece, sem tentar senhas. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. A placa só entra em redes de 2,4 GHz. Marca nenhuma é descartada: quem não diz o que é aparece como não identificado.</p></details></div>
+    <div class="tit"><h1>Rede do lugar</h1><p>Procura aparelhos que oferecem vídeo.</p><details class="saiba"><summary aria-label="Saiba mais">?</summary><p>Pergunta a cada aparelho o que ele é, sem tentar senhas nem abrir vídeo. Também acha câmeras em 5 GHz ou no cabo, se estiverem na mesma rede. Não acha câmera em outra rede, nem a que só grava no cartão. Quem não diz o que é aparece como não identificado. No tablet, a busca não precisa da placa. A placa só entra em redes de 2,4 GHz.</p></details></div>
+    <div class="cx" id="redeTablet" hidden><div class="acoes"><button class="bt p" id="btTablet">Procurar na rede</button><span class="sec">O tablet precisa estar no Wi-Fi do lugar. Leva uns 15 segundos.</span></div></div>
+    <details id="redePlaca"><summary class="sec" style="cursor:pointer;padding:12px 0">Completar com a placa, para ver o endereço de cada um</summary>
     <form class="cx acoes" id="formRede">
       <label class="campo">Nome da rede<input type="text" id="ssid" list="redes" autocomplete="off" autocapitalize="none" required></label><datalist id="redes"></datalist>
       <label class="campo">Senha<input type="password" id="senha" autocomplete="off"></label>
       <button class="bt p" id="btRede">Procurar câmeras</button>
     </form>
-    <p class="sec">A senha não fica gravada.</p>
+    <p class="sec">A senha não fica gravada.</p></details>
     <div id="lanEstado"></div>
     <div class="tab" id="lanLista"></div>
   </section>
