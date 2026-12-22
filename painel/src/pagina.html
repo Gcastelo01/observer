@@ -142,11 +142,11 @@ body.scan .radar .giro{visibility:visible;animation:gira 4s linear infinite}
 .seg button+button{border-left:1px solid var(--linha)}
 .seg button[aria-pressed=true]{background:var(--sup2);color:var(--tinta);box-shadow:inset 0 -3px var(--foco)}
 .seg span{font-variant-numeric:tabular-nums;color:var(--tinta2);margin-left:4px}
-#gaveta{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
-#gaveta[open]{animation:entra .22s ease-out}
+#gaveta,#inventario{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100dvh;max-height:none;clip-path:none;border:0;border-left:1px solid var(--ouro);padding:22px 24px 40px;overflow:auto}
+#gaveta[open],#inventario[open]{animation:entra .22s ease-out}
 @keyframes entra{from{transform:translateX(60px);opacity:0}}
-#gaveta h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
-#gaveta .acoes{margin-top:14px}
+#gaveta h3,#inventario h3{font-size:14px;font-weight:600;color:#f0dba6;margin:22px 0 6px}
+#gaveta .acoes,#inventario .acoes{margin-top:14px}
 .gtopo{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}.gtopo h2{font-size:21px;line-height:1.25;overflow-wrap:anywhere}
 .canais{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .canal{display:grid;gap:2px;justify-items:start;text-align:left;min-width:132px;padding:10px 14px;border:1px solid var(--eixo);background:var(--sup2);color:var(--tinta2);font-size:14px}
@@ -281,7 +281,7 @@ img,svg{-webkit-user-drag:none}
       </div>
       <div>
         <div class="filtros"><select id="fRede" aria-label="Filtrar por rede"></select>
-          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
+          <div class="seg" id="fQuais" role="group" aria-label="Mostrar"><button data-v="todos">Todos<span></span></button><button data-v="investigar">Investigar<span></span></button><button data-v="perto">Perto<span></span></button><button data-v="novos">Novos<span></span></button></div><span class="acoes" style="margin-left:auto"><button class="bt p" id="btInv">Quem está aqui?</button><button class="bt" id="btRecomecar">Limpar</button><button class="bt" id="btVarrer">Pausar</button></span></div>
         <div class="tab"><div id="cabecalho"></div><div id="lista"></div><div class="vazio" id="listaVazia"></div></div>
       </div>
     </div>
@@ -330,7 +330,7 @@ img,svg{-webkit-user-drag:none}
   </section>
 
   <section data-tela="olhar" hidden>
-    <div class="tit"><h1>Olhar</h1><p>Só aqui se acha câmera desligada ou com cartão SD.</p></div>
+    <div class="tit"><h1>Olhar</h1><p>Muita câmera escondida só grava no cartão. Só o olho acha.</p></div>
     <div class="duas">
       <div class="cx" id="checks"></div>
       <div class="cx" id="tofCaixa"></div>
@@ -350,6 +350,7 @@ img,svg{-webkit-user-drag:none}
 <div id="tutorial" hidden><div id="tutFoco"></div><div id="tutCaixa" role="dialog" aria-modal="true" aria-labelledby="tutTitulo" aria-describedby="tutTexto"><div class="retrato"><svg id="tutObs"></svg></div><div><h2 id="tutTitulo"></h2><p id="tutTexto"></p><div class="acoes"><span id="tutConta" class="num"></span><button class="bt" id="tutPular">Pular</button><button class="bt" id="tutVoltar">Voltar</button><button class="bt p" id="tutProx">Próximo</button></div></div></div></div>
 <dialog id="ficha"></dialog>
 <dialog id="gaveta" aria-labelledby="gTitulo"></dialog>
+<dialog id="inventario" aria-labelledby="invTitulo"></dialog>
 <script id="fab" type="text/plain">/*FABRICANTES*/</script>
 <script>
 /*ANALISE*/

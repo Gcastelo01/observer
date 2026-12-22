@@ -245,6 +245,32 @@ const Analise = (() => {
     return { sim: l.filter(x => x[1] > CONTINUO.minimo).length >= l.length * .9 && varia < .5 && up > 1.5 * down, taxa: up };
   }
 
+  // ---------------------------------------------------------------- inventário do cômodo
+  // comodos: { nome: [ponto, ...] }, e cada ponto traz { canais, sinal: { endereço: [canal, dBm médio] } }.
+  // Quem fala no cômodo em que é mais forte, ou perto disso, entra na lista dele. Empate de até 6 dB aparece nos dois.
+  const EMPATE = 6, FRACO = -75, SURDO = -95;
+  function inventario(comodos, nome) {
+    const nivelEm = (n, mac) => {
+      const l = comodos[n].map(p => p.sinal[mac]).filter(Boolean);
+      if (!l.length) return null;
+      return l.reduce((s, x) => s + x[1], 0) / l.length;
+    };
+    const aqui = [], fracos = [], fora = [], canalDe = {};
+    for (const n in comodos) for (const p of comodos[n]) for (const m in p.sinal) canalDe[m] = p.sinal[m][0];
+    for (const mac of new Set((comodos[nome] || []).flatMap(p => Object.keys(p.sinal)))) {
+      const db = nivelEm(nome, mac), outros = [];
+      for (const n in comodos) if (n !== nome) {
+        const v = nivelEm(n, mac);
+        // Não ser ouvido em outro cômodo só conta se o canal dele foi escutado lá.
+        if (v != null || comodos[n].some(p => p.canais.includes(canalDe[mac]))) outros.push([n, v ?? SURDO]);
+      }
+      const melhor = Math.max(db, ...outros.map(x => x[1])), x = { mac, db: Math.round(db), pontos: comodos[nome].filter(p => p.sinal[mac]).length, comparado: outros.length > 0, tambem: outros.filter(o => o[1] >= db - EMPATE && o[1] >= FRACO).map(o => o[0]) };
+      if (db < FRACO) fracos.push(x); else if (db < melhor - EMPATE) fora.push(x); else aqui.push(x);
+    }
+    aqui.sort((a, b) => b.db - a.db);
+    return { aqui, fracos, fora };
+  }
+
   // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
   const RODADAS = 3;
   // O mesmo corte vale em todas as telas: 30 pontos é suspeito, 15 pede para repetir, e forte só com teste repetido.
@@ -303,9 +329,12 @@ const Analise = (() => {
       r.presForte = n > 1 && juntar(ps) * n * alvos < .002 && r.bipes !== 'reagiu';
     }
     r.forte = !!(r.luzForte || r.presForte);
+    // Reagir só ao som não descarta: algumas câmeras gravam quando ouvem barulho.
+    const som = r.bipes === 'reagiu' && com(de('presControle')).some(x => x.a.v === 'reagiu');
     r.pontos = (r.presForte ? 60 : r.pres ? 40 : r.aviso ? 30 : r.presTalvez ? 15 : 0) + (r.luzForte ? 60 : r.pendente || r.reagiu ? 40 : r.talvez ? 15 : 0) + (r.mov ? 30 : 0);
+    if (som) r.pontos = Math.max(r.pontos, 30);
     r.porques = [
-      r.bipes === 'reagiu' ? 'reage aos bipes mesmo sem ninguém entrar: pode ser caixa de som, ou câmera com detecção de som' : '',
+      r.bipes === 'reagiu' ? 'reage ao som, mesmo sem ninguém entrar: pode ser caixa de som, ou câmera que grava ao ouvir barulho' : '',
       r.presForte ? `transmitiu em ${r.viu} de ${r.entradas} entradas suas` + (r.bipes === 'limpo' ? ', e não com os bipes sozinhos' : '') : r.pres ? 'transmitiu quando você entrou' : r.aviso ? 'mandou mais dados sempre que você entrou' : r.presTalvez ? 'talvez tenha transmitido quando você entrou' : '',
       r.luzForte ? `acompanhou a luz em ${r.luz} rodadas somadas` : r.pendente ? `acompanhou a luz em ${r.luz} rodadas, falta ${r.controle === 'duvida' ? 'repetir ' : ''}o controle` : r.reagiu ? `reagiu à luz em ${r.reagiu} de ${r.luz} rodadas` : r.talvez ? 'talvez tenha reagido à luz' : '',
       r.controle === 'reagiu' ? 'reagiu também sem luz, então o teste de luz não vale' : '',
@@ -314,6 +343,6 @@ const Analise = (() => {
     return r;
   }
 
-  return { RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  return { RODADAS, ENTRADAS, SAIR, ATRASO_ENTRADA, LACUNA_MAX, semParar, inventario, refazer, duracaoPresenca, planoPresenca, julgarPresenca, escutaValida, nivel, disparos, pPresenca, decidir, exposicao, sequencias, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;

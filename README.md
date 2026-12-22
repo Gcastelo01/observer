@@ -57,13 +57,23 @@ Em **Radar**, espere uns 2 minutos antes de cada ensaio. O app usa o que ouviu a
 
 Em **Rede**, conecte ao seu Wi-Fi. Quem não disser o que é aparece como não identificado, para você conferir. Depois, repita tudo com a câmera em outro cômodo, para conhecer o alcance e os erros do kit.
 
+## Quem está aqui?
+
+O botão fica em **Radar** e serve para câmera quieta, que quase não transmite. Meça em 3 pontos de cada cômodo, longe um do outro. Cada ponto leva de 30 a 60 segundos. O app compara a força do sinal entre os cômodos e lista os aparelhos e as redes Wi-Fi que parecem estar ali. Para cada um, marque **Sei o que é** ou use **Localizar**.
+
+A comparação pode errar o cômodo, principalmente perto de paredes. Quem tem sinal parecido em dois cômodos aparece nos dois. Meça pelo menos dois cômodos.
+
+## Olhar
+
+A lista começa pelos disfarces mais comuns nos casos noticiados: tomadas e carregadores, relógios e peças de teto. Em cada item, marque **Limpo**, **Estranho** ou **Não tem**. Muita câmera escondida só grava no cartão e não emite rádio, então o relatório não diz "Nada encontrado" enquanto essa lista não estiver completa.
+
 ## Como ele decide
 
 **Transmitindo sem parar** é o sinal mais claro de vídeo ao vivo. O app marca quem envia dados em pelo menos 9 de cada 10 segundos, por 2 minutos, em ritmo regular e bem mais do que recebe. Chamada de vídeo e envio de arquivo também podem fazer isso, então o passo seguinte é localizar e olhar. Envios isolados ficam só no histórico de cada aparelho, porque quase todos fazem.
 
 A câmera pode ser de qualquer marca, então só o comportamento repetido leva a "indício forte": transmitir quando você entra, ou acompanhar a luz. Fabricante e respostas na rede só adiantam a busca. A falta deles nunca conta como sinal de que está limpo.
 
-Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Um serviço de vídeo na rede é pista, nunca conclusão.
+Em Presença, as entradas são sorteadas. O app compara o que aconteceu com outras 4.000 agendas possíveis, para um aparelho que transmite de tempos em tempos não passar por câmera. O teste de luz só vira forte depois do Controle. Quem reage aos bipes sem ninguém entrar pode ser caixa de som ou câmera que grava ao ouvir barulho, então vale localizar. Um serviço de vídeo na rede é pista, nunca conclusão.
 
 A placa tem uma antena e não lê os dados de aparelhos que transmitem com duas. O roteador confirma esses pacotes em quadros curtos que ela consegue ler, então o app conta as confirmações e estima 1.400 bytes por pacote.
 
@@ -75,6 +85,7 @@ Presença funciona melhor em um canal só. Para revezar entre até 4 canais sem 
 |---|---|
 | Wi-Fi de 5 GHz | Só a busca na rede, se estiver na mesma rede e sem isolamento |
 | Cartão SD, desligada ou com fio | Só a busca visual, na aba Olhar |
+| Quieta, com Wi-Fi de 2,4 GHz ligado | "Quem está aqui?" |
 | Só transmite ao ver alguém | Teste de presença |
 | Só manda um aviso pequeno quando vê alguém | Presença em um canal só. Chega no máximo a suspeito |
 | Vídeo em ritmo constante | Luz e Movimento podem falhar. O radar marca como "Sem parar" depois de 2 minutos |
