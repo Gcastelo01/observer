@@ -122,6 +122,45 @@ const Analise = (() => {
     const p = Math.min(1, r.p * Math.max(1, testados));
     return p < .01 ? 'reagiu' : p < .08 ? 'talvez' : 'nao';
   }
+  // O teste de presença inteiro, sem tela e sem saber a marca de ninguém: só entram bytes por segundo.
+  const RODADAS = 3, ATRASOS = [0, 30], ENTRADAS = 3, DENTRO = 25, SAIR = 15, FINAL = 60;   // segundos
+  function planoPresenca(espera, rnd = Math.random) {
+    const fases = [];
+    let fim = 0;
+    for (let i = 0; i < ENTRADAS; i++) {
+      const fora = SAIR + Math.round(espera * (1 + .5 * rnd()));
+      fases.push({ ini: fim, fim: fim + fora, n: i + 1 }, { ini: fim + fora, fim: fim + fora + DENTRO, dentro: true, n: i + 1 });
+      fim += fora + DENTRO;
+    }
+    fases.push({ ini: fim, fim: fim += FINAL, final: true });
+    // Para cada atraso possível: trechos logo após a entrada, e trechos do mesmo tamanho com o cômodo vazio.
+    const jogos = ATRASOS.map(g => fases.flatMap((f, i) => {
+      if (f.final) return [];
+      if (f.dentro) return [{ ini: f.ini + g, fim: f.ini + g + DENTRO, dentro: true }];
+      const v = [];
+      for (let a = f.ini + SAIR + (i ? g : 0); a + DENTRO <= f.fim; a += DENTRO) v.push({ ini: a, fim: a + DENTRO });
+      return v;
+    }));
+    return { fases, jogos, fim, vazio: jogos.map(j => presenca([], j)) };
+  }
+  // dados: endereço -> { ch, env, sub }, em bytes por segundo de teste. env só tem as janelas em que ele enviou mais do que recebeu.
+  // ouvido: canal -> fração de cada segundo em que a placa estava ouvindo.
+  function julgarPresenca(dados, ouvido, plano, fixo) {
+    const r = [...dados].map(([mac, d]) => {
+      const o = ouvido.get(d.ch), por = b => b.map((v, i) => o[i] > 0 ? v / Math.max(o[i], .15) : null), tx = por(d.env), tudo = por(d.sub);
+      // Quem já transmite o tempo todo só conta quando passa bem do seu próprio normal.
+      const fora = tx.filter((v, i) => v != null && plano.fases.some(f => !f.dentro && i >= f.ini + SAIR && i < f.fim)).sort((a, b) => a - b);
+      const l = plano.jogos.map(j => presenca(disparos(tx, Math.max(2500, 2.5 * (fora[fora.length >> 1] || 0)), 10), j));
+      const bytes = plano.jogos[0].map(j => { const c = tudo.slice(j.ini, j.fim).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; });
+      return { mac, tx, l, pa: fixo ? posto(bytes, plano.jogos[0].map(j => !!j.dentro)) : 0, ...melhorAtraso(l) };
+    });
+    const total = Math.max(1, r.filter(testavel).length), ouvidos = r.length;
+    // Aviso pequeno só chega a "talvez": qualquer troca de dados do aparelho pode imitar.
+    for (const a of r) { a.v = vereditoPresenca(a, total); if (a.v === 'nao' && a.pa && a.pa * ouvidos < .05) { a.v = 'talvez'; a.aviso = true; } }
+    r.sort((a, b) => (b.v !== 'nao') - (a.v !== 'nao') || a.p - b.p || b.k - a.k);
+    return { aparelhos: r, total, ouvidos };
+  }
+
   // Aviso pequeno demais para contar como disparo: compara os bytes de cada trecho, por posição na ordem.
   // Exato para uma rodada: chance de K trechos sorteados somarem posições tão altas.
   function posto(valores, dentro) {
@@ -138,7 +177,6 @@ const Analise = (() => {
   }
 
   // Única regra de decisão, usada no radar, na ficha e no relatório. Olha um cômodo só e nunca mistura canais.
-  const RODADAS = 3, ATRASOS = [0, 30];
   function decidir(testes, mac, canal) {
     const de = tipo => testes.filter(t => t.tipo === tipo).map(t => ({ t, a: t.aparelhos.find(x => x.mac === mac) }));
     const com = l => l.filter(x => x.a), media = l => l.reduce((x, y) => x + y, 0) / l.length;
@@ -195,6 +233,6 @@ const Analise = (() => {
     return r;
   }
 
-  return { RODADAS, ATRASOS, decidir, posto, exposicao, sequencias, disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
+  return { RODADAS, ATRASOS, ENTRADAS, SAIR, planoPresenca, julgarPresenca, decidir, posto, exposicao, sequencias, disparos, acaso, presenca, melhorAtraso, testavel, vereditoPresenca, SIMBOLOS, POR_SIMBOLO, ATRASO_MAX, PONTOS, sortear, testar, veredito, juntar };
 })();
 if (typeof module !== 'undefined') module.exports = Analise;

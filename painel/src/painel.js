@@ -33,8 +33,6 @@ for (const l of $('#fab').textContent.split('\n')) {
   for (let k = i + 1; k + 6 <= l.length; k += 6) fabricantes.set(l.slice(k, k + 6), nome);
 }
 const RX_CAMERA = /hikvision|ezviz|dahua|uniview|reolink|amcrest|foscam|axis communications|vivotek|wyze|arlo tech|ring llc|nest labs|blink by amazon|lorex|swann|geovision|mobotix|hanwha|avigilon|bosch security|imilab|xiaoyi|netvue|jovision|hualai|huaray|hankvision|surveillance|security camera|ip ?cam/i;
-// Marcas que vendem câmera e muita outra coisa: contam pouco.
-const RX_MARCA = /tp-?link|intelbras|xiaomi/i;
 const RX_MODULO = /espressif|tuya|bilian|ai-link|gaoshengda|fn-link|altobeam|ogemray|beken|ingenic|goke|hisilicon|realtek|ampak|sercomm/i;
 // Nomes de rede usados por minicâmeras baratas antes de serem configuradas.
 const RX_REDE = /^([A-Z]{1,5}-?\d{6}-?[A-Z]{5}$|ipc[-_ ]|ip-?cam|hdwificam|lookcam|v380|mv\d{6,}|cloudcam|p2p-?cam|wifi-?cam|spy-?cam|camera[-_ ]|cam[-_]\w|dgo[a-z][-_]|bat[a-z][-_]|acc[a-z][-_])/i;
@@ -65,7 +63,7 @@ function nomeDe(mac) {
   if (mac === placaMac) return 'Sua placa';
   if (salvo.nomes[mac]) return salvo.nomes[mac];
   const f = fabricante(mac);
-  return f.tipo === 'aleatorio' ? 'Provável celular ou notebook' : f.tipo === 'desconhecido' ? 'Aparelho desconhecido' : f.tipo === 'modulo' ? 'Aparelho smart, chip ' + curto(f.nome) : f.tipo === 'camera' ? 'Câmera ' + curto(f.nome) : 'Aparelho ' + curto(f.nome);
+  return f.tipo === 'aleatorio' ? 'Não identificado' : f.tipo === 'desconhecido' ? 'Não identificado' : f.tipo === 'modulo' ? 'Aparelho smart, chip ' + curto(f.nome) : f.tipo === 'camera' ? 'Câmera ' + curto(f.nome) : 'Aparelho ' + curto(f.nome);
 }
 const detalheDe = mac => (salvo.nomes[mac] ? curto(fabricante(mac).nome) + ', ' : '') + 'final ' + doisPontos(mac).slice(-8);
 const conhecido = mac => mac === placaMac || !!salvo.meus[mac];
@@ -124,7 +122,7 @@ function lembrar() {
 const naLista = e => e.mac !== placaMac && (Date.now() - e.visto < 180000 || !!salvo.eventos[e.mac]);
 
 // ------------------------------------------------------------ avaliação de cada aparelho
-const ENTRADAS = 3, RODADAS = Analise.RODADAS, ATRASOS = Analise.ATRASOS;
+const ENTRADAS = Analise.ENTRADAS, RODADAS = Analise.RODADAS, ATRASOS = Analise.ATRASOS;
 // Cada cômodo é julgado sozinho. Fora do relatório, vale o cômodo com o indício mais alto.
 function reacoes(mac, nomes = Object.keys(salvo.comodos)) {
   const canal = ests.get(mac)?.ch || salvo.eventos[mac]?.ch;
@@ -148,13 +146,12 @@ function proximo(mac, nomes) {
   if (!r.entradas) return 'teste de presença';
   return 'procurar com a lanterna, em Olhar';
 }
+// A câmera pode ser de qualquer marca. O nome do fabricante só antecipa quem olhar primeiro: a falta dele não absolve ninguém.
 // Pistas sem teste: servem para ordenar quem investigar primeiro, nunca bastam para "forte".
 function pistas(e) {
   const q = [];
   let p = 0;
   if (e.fab.tipo === 'camera') { p += 40; q.push('fabricante de câmeras'); }
-  if (RX_MARCA.test(e.fab.nome)) { p += 5; q.push('marca que também faz câmeras'); }
-  if (e.fab.tipo === 'modulo') { p += 10; q.push('módulo comum em aparelhos baratos'); }
   if (salvo.eventos[e.mac]) { p += 30; q.push(historico(e.mac) + ', enviando mais do que recebe'); if (Math.max(...salvo.eventos[e.mac].l.map(r => r.tam || 0)) > 300) { p += 5; q.push('usa pacotes grandes, como os de vídeo'); } }
   return { p, q };
 }
@@ -166,6 +163,9 @@ function avaliar(e) {
   const forte = t.forte || nh?.nivel === 'forte', pontos = p + t.pontos + (nh?.nivel === 'forte' ? 60 : nh?.nivel === 'suspeito' ? 30 : 0);
   return { nivel: forte ? 'forte' : pontos >= 30 ? 'suspeito' : 'nada', pontos: pontos + (forte ? 1000 : 0), porques: [...t.porques, ...q] };
 }
+// Silêncio não é inocência: quem nunca passou por um teste completo aparece como "Falta testar".
+const testado = mac => { const r = reacoes(mac); return r.entradas > 0 || r.luz >= RODADAS; };
+const rotuloDe = (mac, nivel) => nivel === 'nada' && !testado(mac) ? 'Falta testar' : ROTULO[nivel];
 const ROTULO = { forte: 'Indício forte', suspeito: 'Suspeito', nada: 'Sem indício', meu: 'Conhecido', placa: 'Sua placa', ok: 'Conferido' };
 const selo = (n, txt) => el('span', { class: 'selo ' + n }, txt || ROTULO[n]);
 
@@ -403,7 +403,7 @@ function telaEscutar() {
     l.q('.mini').innerHTML = linhaSvg(fatias(e.serie, 30), 100, 22);
     l.q('.sg').textContent = e.rssi ? Math.round(e.rssi) + ' dBm' : 'só recebe';
     l.q('.barra i').style.width = (e.rssi ? barraSinal(e.rssi) : 0) + '%';
-    l.q('.av').replaceChildren(selo(a.nivel));
+    l.q('.av').replaceChildren(selo(a.nivel, rotuloDe(e.mac, a.nivel)));
   }
   // Reordena só de vez em quando, para a lista não pular debaixo do dedo.
   if (Date.now() - ordemEm > 5000 || linhas.size !== telaEscutar.n) {
@@ -457,7 +457,7 @@ function ficha(mac) {
     el('div', { class: 'gtopo' }, el('div', {}, el('h2', { id: 'gTitulo' }, nomeDe(mac)), el('p', { class: 'mono sec' }, doisPontos(mac))), el('button', { class: 'bt', onclick: () => d.close(), 'aria-label': 'Fechar detalhes' }, 'Fechar')),
     el('div', { id: 'gAval' }),
     e ? el('div', { class: 'acoes' }, el('button', { class: 'bt p', onclick: vai(() => { abrir('provocar'); escolherCanal(e.ch); }) }, 'Testar'), el('button', { class: 'bt', onclick: vai(() => { abrir('localizar'); $('#alvo').value = mac; seguir(); }) }, 'Localizar')) : null,
-    e ? el('div', { id: 'gVivo' }) : el('p', { class: 'sec' }, 'Este aparelho apareceu na rede, mas a placa não o ouviu transmitir em 2,4 GHz. Ele pode estar em 5 GHz ou no cabo.'),
+    e ? el('div', { id: 'gVivo' }) : el('p', { class: 'sec' }, 'A placa não o ouviu em 2,4 GHz. Ele pode estar em 5 GHz ou no cabo, onde os testes não alcançam. Para descobrir o que é, desligue um objeto do cômodo e busque de novo: o que sumir da lista é ele.'),
     el('div', { id: 'gEnvios' }),
     el('h3', {}, 'Sobre o aparelho'), el('div', { id: 'gFatos' }),
     host && (host.portas.length || host.svc.length) ? el('div', {}, el('h3', {}, 'O que ele oferece na rede'), ...nivelHost(host).porques.map(t => el('p', { class: 'sec' }, t))) : null,
@@ -471,7 +471,7 @@ function fichaViva() {
   if (!$('#gaveta').open || !fichaMac) return;
   const mac = fichaMac, e = ests.get(mac), fab = fabricante(mac), host = salvo.lan?.hosts?.find(h => h.mac === mac);
   const a = e ? avaliar(e) : nivelHost(host);
-  $('#gAval').replaceChildren(selo(a.nivel), a.porques.length ? el('p', { class: 'sec' }, a.porques.join('; ') + '.') : el('p', { class: 'sec' }, 'Nada nele lembra uma câmera até agora.'), ['forte', 'suspeito'].includes(a.nivel) ? el('p', {}, 'Sugestão: ' + proximo(mac) + '.') : '');
+  $('#gAval').replaceChildren(selo(a.nivel, e ? rotuloDe(mac, a.nivel) : a.rotulo), a.porques.length ? el('p', { class: 'sec' }, a.porques.join('; ') + '.') : el('p', { class: 'sec' }, testado(mac) ? 'Não reagiu nos testes feitos.' : 'Ainda não passou por um teste. Isso não quer dizer que está limpo.'), ['forte', 'suspeito'].includes(a.nivel) ? el('p', {}, 'Sugestão: ' + proximo(mac) + '.') : '');
   if (e) {
     let v = $('#gVivo');
     if (!v.children.length) v.append(el('h3', {}, 'Dados enviados, último minuto'), el('div', { id: 'gTx' }), el('h3', {}, 'Força do sinal, último minuto'), el('div', { id: 'gSg' }));
@@ -490,7 +490,7 @@ function fichaViva() {
     e ? ['Ouvido enviando', mb(e.totSub)] : null, e ? ['Ouvido recebendo', mb(e.totDes)] : null,
     e ? ['Primeira vez', new Date(e.desde).toLocaleTimeString('pt-BR')] : null, e ? ['Última vez', haQuanto(e.visto)] : null].filter(Boolean);
   $('#gFatos').replaceChildren(...fatos.map(([k, v]) => el('div', { class: 'fato' }, el('span', { class: 'sec' }, k), el('span', { class: 'num' }, v))),
-    fab.tipo === 'modulo' ? el('p', { class: 'sec', style: 'margin-top:8px' }, 'Este chip é comum em lâmpadas, tomadas e também em câmeras baratas. Sozinho, não é motivo de suspeita.') : '',
+    fab.tipo === 'modulo' ? el('p', { class: 'sec', style: 'margin-top:8px' }, 'Este chip é comum em lâmpadas, tomadas e também em câmeras baratas. Só os testes separam um do outro.') : '',
     ...(sinais.length ? [el('h3', {}, 'Sinal médio por cômodo'), ...sinais.map(([n, v]) => el('div', { class: 'fato' }, el('span', { class: 'sec' }, n), el('span', { class: 'num medida' }, Math.round(v) + ' dBm', el('div', { class: 'barra' }, el('i', { style: `width:${barraSinal(v)}%` })))))] : []));
 }
 
@@ -617,22 +617,7 @@ function rodarPresenca(canal, espera) {
   luzPlaca();
   if (!mandar(canal ? 'LOCK\t' + canal + '\t' + ladoDoCanal(canal) : 'SCAN')) return;
   seguindo = null; audio ||= new AudioContext(); audio.resume();
-  const u = escala.sim / 4000 * 1000, DENTRO = 25, SAIR = 15, FINAL = 60, fases = [];   // u: 1 segundo do teste, em ms
-  let fimS = 0;
-  for (let i = 0; i < ENTRADAS; i++) {
-    const fora = SAIR + Math.round(espera * (1 + .5 * Math.random()));
-    fases.push({ ini: fimS, fim: fimS + fora, n: i + 1 }, { ini: fimS + fora, fim: fimS + fora + DENTRO, dentro: true, n: i + 1 });
-    fimS += fora + DENTRO;
-  }
-  fases.push({ ini: fimS, fim: fimS += FINAL, final: true });
-  // Para cada atraso possível: trechos logo após a entrada, e trechos do mesmo tamanho com o cômodo vazio.
-  const jogos = ATRASOS.map(g => fases.flatMap((f, i) => {
-    if (f.final) return [];
-    if (f.dentro) return [{ ini: f.ini + g, fim: f.ini + g + DENTRO, dentro: true }];
-    const v = [];
-    for (let a = f.ini + SAIR + (i ? g : 0); a + DENTRO <= f.fim; a += DENTRO) v.push({ ini: a, fim: a + DENTRO });
-    return v;
-  }));
+  const u = escala.sim / 4000 * 1000, plano = Analise.planoPresenca(espera), { fases, fim: fimS } = plano, SAIR = Analise.SAIR;   // u: 1 segundo do teste, em ms
   const t0 = performance.now(), local = salvo.comodo, ouvido = new Map(), dados = new Map(), cv = $('#estimulo canvas'), cx = cv.getContext('2d');
   cv.width = 640; cv.height = 400;
   $('#estimulo').hidden = false; window.Android?.brilho(false);
@@ -648,10 +633,10 @@ function rodarPresenca(canal, espera) {
       if (b < 0 || b >= fimS) return;
       soma(ouvido, m.ch, b, m.dt / u);
       for (const [mac, , sub, , des] of m.d) {
-        if (sub <= des) continue;
-        let d = dados.get(mac); if (!d) dados.set(mac, d = { ch: m.ch, b: Array(fimS).fill(0) });
-        d.ch = m.ch;
-        d.b[b] += sub;
+        if (!sub) continue;
+        let d = dados.get(mac); if (!d) dados.set(mac, d = { ch: m.ch, env: Array(fimS).fill(0), sub: Array(fimS).fill(0) });
+        d.ch = m.ch; d.sub[b] += sub;
+        if (sub > des) d.env[b] += sub;
       }
     },
     cancelar(msg) { fim(); if (msg) alertar(msg); }
@@ -679,21 +664,10 @@ function rodarPresenca(canal, espera) {
   function concluir() {
     fim();
     if (![...ouvido.values()].some(ouviuBem)) { alertar('Faltaram medições durante o teste, então ele não vale. Confira o cabo e repita.'); abrir('provocar'); return; }
-    let r = [...dados].filter(([mac]) => !conhecido(mac)).map(([mac, d]) => {
-      const o = ouvido.get(d.ch), tx = d.b.map((v, i) => o[i] > 0 ? v / Math.max(o[i], .15) : null);
-      // Quem já transmite o tempo todo só conta quando passa bem do seu próprio normal.
-      const fora = tx.filter((v, i) => v != null && fases.some(f => !f.dentro && i >= f.ini + SAIR && i < f.fim));
-      const disp = Analise.disparos(tx, Math.max(2500, 2.5 * (mediana(fora) || 0)), 10), l = jogos.map(j => Analise.presenca(disp, j));
-      const bytes = jogos[0].map(j => { const c = tx.slice(j.ini, j.fim).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : 0; });
-      return { mac, nome: fabricante(mac).nome, tx, l, pa: canal ? Analise.posto(bytes, jogos[0].map(j => !!j.dentro)) : 0, ...Analise.melhorAtraso(l) };
-    });
-    const n = r.filter(Analise.testavel).length, passoG = Math.max(1, Math.ceil(fimS / 150));
-    // Aviso pequeno só chega a "talvez": qualquer troca de dados do aparelho pode imitar.
-    r.forEach(a => { a.v = Analise.vereditoPresenca(a, n); if (a.v === 'nao' && a.pa && a.pa * r.length < .05) { a.v = 'talvez'; a.aviso = true; } });
-    const nOuv = r.length;
-    r.sort((a, b) => (b.v !== 'nao') - (a.v !== 'nao') || a.p - b.p || b.k - a.k);
+    const j = Analise.julgarPresenca(new Map([...dados].filter(([mac]) => !conhecido(mac))), ouvido, plano, !!canal), passoG = Math.max(1, Math.ceil(fimS / 150));
+    let r = j.aparelhos.map(a => ({ ...a, nome: fabricante(a.mac).nome }));
     r = r.slice(0, 40).map(({ tx, ...a }, i) => i < 5 ? { ...a, serie: Array.from({ length: Math.ceil(fimS / passoG) }, (_, j) => { const c = tx.slice(j * passoG, (j + 1) * passoG).filter(v => v != null); return c.length ? Math.round(Math.max(...c)) : 0; }) } : a);
-    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), vazio: jogos.map(j => Analise.presenca([], j)), aparelhos: r, ouvidos: nOuv, total: Math.max(1, n) });
+    comodo(local).testes.push({ tipo: 'presenca', canal: +canal, quando: Date.now(), seg: passoG, espera, faixas: fases.filter(f => f.dentro).map(f => [f.ini / passoG, f.fim / passoG]), vazio: plano.vazio, aparelhos: r, ouvidos: j.ouvidos, total: j.total });
     if (comodo(local).testes.length > 60) comodo(local).testes.shift();
     salvar(); abrir('provocar');
   }
@@ -827,7 +801,11 @@ function nivelHost(h) {
   }
   const f = fabricante(h.mac);
   if (f.tipo === 'camera') { p += 40; q.unshift('fabricante de câmeras'); }
-  return { nivel: h.mac === placaMac ? 'placa' : salvo.meus[h.mac] ? 'meu' : p >= 80 ? 'forte' : p >= 30 ? 'suspeito' : 'nada', pontos: p, porques: q };
+  // Identificado só quando você reconheceu, ou quando ele mesmo diz o que é. Fabricante do chip não basta.
+  const disse = h.ip === salvo.lan?.gw || h.svc.some(s => (s.p === 'ssdp' || s.p === 'tplink') && s.x.trim()) || h.portas.some(o => /\|\s*\S|^[^|]*\btv\b/i.test(o.x || ''));
+  const nivel = h.mac === placaMac ? 'placa' : salvo.meus[h.mac] ? 'meu' : p >= 80 ? 'forte' : p >= 30 ? 'suspeito' : 'nada';
+  const semNome = nivel === 'nada' && !disse;
+  return { semNome, rotulo: semNome ? 'Não identificado' : nivel === 'nada' ? 'Diz o que é' : ROTULO[nivel], nivel: h.mac === placaMac ? 'placa' : salvo.meus[h.mac] ? 'meu' : p >= 80 ? 'forte' : p >= 30 ? 'suspeito' : 'nada', pontos: p + (semNome ? 20 : 0), porques: q };
 }
 const decodificar = t => { try { return decodeURIComponent(t); } catch (e) { return t; } };
 function host(ip) { let h = salvo.lan.hosts.find(h => h.ip === ip); if (!h) salvo.lan.hosts.push(h = { ip, mac: '000000000000', svc: [], portas: [] }); return h; }
@@ -849,13 +827,13 @@ function desenharLan() {
   else if (!l) e.replaceChildren();
   else {
     const outros = l.hosts.filter(h => h.ip !== l.gw).length;
-    const txt = !l.completa ? 'A última busca foi interrompida. A lista está incompleta.' : outros <= 1 ? 'Quase nada apareceu. Provavelmente o roteador isola os hóspedes, então esta busca não prova que não há câmeras.' : `Busca completa na rede ${l.ssid}: ${l.hosts.length} aparelhos.` + (l.parcial ? ' A rede é grande, e só a parte próxima da placa foi conferida.' : '');
+    const txt = !l.completa ? 'A última busca foi interrompida. A lista está incompleta.' : outros <= 1 ? 'Quase nada apareceu. Provavelmente o roteador isola os hóspedes, então esta busca não prova que não há câmeras.' : `Busca completa na rede ${l.ssid}: ${l.hosts.length} aparelhos, ${l.hosts.filter(h => nivelHost(h).semNome).length} não identificados. Confira esses um por um.` + (l.parcial ? ' A rede é grande, e só a parte próxima da placa foi conferida.' : '');
     e.replaceChildren(el('p', { class: outros <= 1 || !l.completa ? 'nota' : '' }, txt));
   }
   $('#lanLista').replaceChildren(...(l?.hosts || []).map(h => [h, nivelHost(h)]).sort((a, b) => b[1].pontos - a[1].pontos).map(([h, a]) =>
     el('button', { class: 'lin', onclick: () => h.mac !== '000000000000' && ficha(h.mac), style: 'min-width:640px;grid-template-columns:minmax(220px,1.2fr) minmax(260px,2fr) 118px' },
       el('span', {}, el('span', { class: 'nome' }, h.ip === l.gw ? 'Roteador' : h.mac === '000000000000' ? 'Endereço não lido' : nomeDe(h.mac)), el('span', { class: 'sub num' }, h.ip + (h.mac === '000000000000' ? '' : ', ' + doisPontos(h.mac)))),
-      el('span', { class: 'sec', style: 'font-size:14px;overflow-wrap:anywhere' }, a.porques.join('; ') || 'nenhum serviço de vídeo'), selo(a.nivel))));
+      el('span', { class: 'sec', style: 'font-size:14px;overflow-wrap:anywhere' }, a.porques.join('; ') || 'não respondeu a nenhuma pergunta'), selo(a.nivel, a.rotulo))));
 }
 
 // ------------------------------------------------------------ tela Olhar
@@ -933,7 +911,7 @@ function telaRelatorio() {
   const ns = COMODOS.filter(n => salvo.comodos[n] && comecou(salvo.comodos[n]));
   const nos = ns.map(n => { const c = salvo.comodos[n], r = resumo(n, c); return el('div', { class: 'cx' }, el('div', { class: 'acoes', style: 'margin-bottom:8px' }, pylon(r.feito.filter(f => !/presença|movimento/.test(f)).length / FEITOS.length, COMODOS.indexOf(n)), el('h2', { style: 'margin-right:auto' }, n), selo(r.nivel, r.rotulo)),
     ...r.ev.map(t => el('p', {}, t)), r.feito.length ? el('p', { class: 'sec' }, 'Feito: ' + r.feito.join('; ') + '.') : null, r.falta.length ? el('p', { class: 'sec' }, 'Falta: ' + r.falta.join('; ') + '.') : null, c.notas ? el('p', { style: 'white-space:pre-wrap;margin-top:6px' }, c.notas) : null); });
-  if (salvo.lan) { const s = salvo.lan.hosts.filter(h => ['forte', 'suspeito'].includes(nivelHost(h).nivel)); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + salvo.lan.ssid), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
+  if (salvo.lan) { const s = salvo.lan.hosts.filter(h => ['forte', 'suspeito'].includes(nivelHost(h).nivel)); nos.push(el('div', { class: 'cx' }, el('h2', {}, 'Rede ' + salvo.lan.ssid), el('p', { class: 'sec' }, `${salvo.lan.hosts.length} aparelhos, ${s.length} para investigar e ${salvo.lan.hosts.filter(h => nivelHost(h).semNome).length} não identificados.` + (salvo.lan.completa ? '' : ' Busca incompleta.')), ...s.map(h => el('p', {}, `${h.ip}, ${nomeDe(h.mac)}: ${nivelHost(h).porques.join('; ')}.`)))); }
   $('#relatorio').replaceChildren(...(nos.length ? nos : [el('div', { class: 'cx sec' }, 'Nada registrado ainda. O que você fizer em cada cômodo aparece aqui.')]));
 }
 function exportar() {
@@ -942,7 +920,7 @@ function exportar() {
     l.push(n.toUpperCase() + ': ' + r.rotulo.toLowerCase(), ...r.ev, 'Feito: ' + (r.feito.join('; ') || 'nada'), 'Falta: ' + (r.falta.join('; ') || 'nada'));
     for (const t of c.testes) l.push(`  ${new Date(t.quando).toLocaleString('pt-BR')} ${NOME_TESTE[t.tipo]}, ${t.canal ? 'canal ' + t.canal : 'todos os canais'}: ` + (t.aparelhos.map(a => `${doisPontos(a.mac)} ${RESP[a.v][1].toLowerCase()} (p=${a.p.toFixed(4)})`).join(', ') || 'sem tráfego suficiente'));
     if (c.notas) l.push('Anotações: ' + c.notas); l.push(''); }
-  if (salvo.lan) { l.push('REDE ' + salvo.lan.ssid + (salvo.lan.completa ? '' : ' (busca incompleta)')); for (const h of salvo.lan.hosts) l.push(`  ${h.ip} ${doisPontos(h.mac)} ${nomeDe(h.mac)}, ${fabricante(h.mac).nome}: ${ROTULO[nivelHost(h).nivel].toLowerCase()}. ${nivelHost(h).porques.join('; ')}`); l.push(''); }
+  if (salvo.lan) { l.push('REDE ' + salvo.lan.ssid + (salvo.lan.completa ? '' : ' (busca incompleta)')); for (const h of salvo.lan.hosts) l.push(`  ${h.ip} ${doisPontos(h.mac)} ${nomeDe(h.mac)}, ${fabricante(h.mac).nome}: ${nivelHost(h).rotulo.toLowerCase()}. ${nivelHost(h).porques.join('; ')}`); l.push(''); }
   l.push('Nada encontrado não significa que não existe câmera.');
   const txt = l.join('\n');
   if (window.Android) return Android.compartilhar(txt);
@@ -967,7 +945,7 @@ function entrarDemo() {
   let entrou = 0, evento = performance.now() - 34 * escala.sim / 4;
   const ap = [
     ['441793a1b2c3', R1, 6, -52, () => { const visto = antes[Math.max(0, antes.length - 1 - Math.round(escala.sim / 4 / 200))]; return [9000 * (visto ? 2.1 : 1) * Math.exp(.25 * g()), 300]; }],
-    ['a842a1c0de01', R1, 6, -58, () => { const agora = performance.now(), k = escala.sim / 4; if (!teste?.dentro) entrou = agora; if (teste ? agora - entrou > 4 * k : agora - evento > 40 * k) if (agora - evento > 30 * k) evento = agora; return agora - evento < 12 * k ? [60000 + 9000 * g(), 1500] : [60, 40]; }],
+    ['5e42a1c0de01', R1, 6, -58, () => { const agora = performance.now(), k = escala.sim / 4; if (!teste?.dentro) entrou = agora; if (teste ? agora - entrou > 4 * k : agora - evento > 40 * k) if (agora - evento > 30 * k) evento = agora; return agora - evento < 12 * k ? [60000 + 9000 * g(), 1500] : [60, 40]; }],
     ['3a5f10c0ffee', R1, 6, -41, () => Math.random() < .06 ? [6000 * Math.random(), 60000 * Math.random()] : [40, 60]],
     ['68e7c2334455', R1, 6, -57, () => [900 * Math.random(), 45000 * Math.random()]],
     ['d8f15b998877', R1, 6, -63, () => [Math.random() < .1 ? 180 : 0, 40]],
